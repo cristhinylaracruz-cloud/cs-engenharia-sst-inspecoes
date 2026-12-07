@@ -1,0 +1,14 @@
+CS Engenharia & SST
+
+A publicação é estática. No GitHub Pages selecione a branch e a pasta / (root). Para testar localmente, sirva a pasta por HTTP em localhost. A câmera e o cache offline exigem contexto seguro. Abra o aplicativo pelo menos uma vez online.
+
+Configuração do banco
+1. Em config.js, preencha publishableKey com a chave pública do projeto. A URL já está preenchida.
+2. Execute supabase.sql no SQL Editor. As funções usam IDs text, inspections.payload jsonb e team_users.username/role/password_hash. A migração exige IDs únicos e usernames únicos sem distinguir maiúsculas de minúsculas.
+3. As contas existentes são preservadas. O login aceita bcrypt ou SHA-256 hexadecimal simples e converte SHA-256 para bcrypt após validar a senha. O script retira acesso direto das funções anon e authenticated às três tabelas. Publique os ficheiros atualizados juntamente com a alteração do banco.
+4. Teste em dois navegadores. Entre como Marcia, crie empresa e inspeção, preencha dois ambientes e finalize. No segundo, entre como Gabriel. O painel atualiza até 30 segundos depois. Jhon vê as próprias inspeções. Empresas são compartilhadas. Repita com o primeiro navegador offline e restabeleça a conexão.
+
+Modo local
+Sem chave, as três contas funcionam localmente com senha inicial 1234. Com a integração ativada, o primeiro acesso de cada conta no dispositivo exige validação online. O acesso offline usa a última senha validada localmente. Uma sessão do servidor dura sete dias. Se entrar offline ou a sessão expirar, volte a entrar online para enviar os dados pendentes.
+Empresas e inspeções ficam em localStorage, inclusive fotos e assinaturas. Use dispositivos de confiança. Apagar os dados do navegador antes da sincronização elimina os pendentes. O espaço disponível depende do navegador. A fila reenvia cada registro pelo mesmo identificador. Edições simultâneas na mesma inspeção conservam a última gravação recebida pelo servidor.
+Registros do protótipo são preservados. Dados antigos de questionário e fotos aparecem no primeiro ambiente. Gabriel visualiza inspeções de autores antigos.

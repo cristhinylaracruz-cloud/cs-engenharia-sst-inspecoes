@@ -1,0 +1,129 @@
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const DB='metra_sst_v1'; let state={tech:null,companies:[],inspections:[]}, current=null, step=0, photos=[], signatureData='';
+const visitQuestions=[
+'Recebe algum tipo de integração na sua admissão?',
+'Possuem Ordem de Serviço (NR-01) e recebem orientações relacionadas ao trabalho?',
+'Possuem normativas internas?',
+'Faz algum serviço externo ou em vias públicas?',
+'Se faz esses serviços, é de carro?',
+'Ou de moto?',
+'Realiza trabalho no sol? Com que frequência?',
+'Faz uso de camisa com UV?',
+'Se trabalha exposto ao sol, recebe protetor solar?',
+'Recebe algum EPI?',
+'Faz uso desse EPI?',
+'Existe controle de validade dos EPIs e reposição?',
+'Trabalham em ambiente úmido? Com que frequência?',
+'Iluminação adequada?',
+'Faz manipulação de produtos químicos? Se sim, relatar e solicitar FISPQ.',
+'Realiza trabalho em altura (superior a 2 metros)? Com que frequência?',
+'Tem risco de queda de mesmo nível?',
+'Trabalha com equipamentos cortantes?',
+'Os postos de trabalho são sinalizados com placas de uso obrigatório?',
+'Trabalha a maior parte do tempo sentado?',
+'Trabalha a maior parte do tempo em pé?',
+'Realiza movimentos repetitivos?',
+'Extintores de incêndio estão dentro da validade?',
+'Extintores de incêndio estão sinalizados?',
+'Mobiliários adequados?',
+'A cadeira é ergonômica?',
+'No local de trabalho, ao sentar, o espaço tem 3 m² livres no chão?',
+'As instalações possuem conforto necessário para o bem-estar do funcionário?',
+'Possui refeitório ou local para uma possível refeição?',
+'Possui bebedouro? Quantos?',
+'Os copos de água são individuais?',
+'Os funcionários possuem armários?',
+'Possuem pausas definidas para o trabalho (descanso)?',
+'Funcionários possuem banheiros privativos e higienizados, separados por sexo?',
+'Os exames médicos periódicos são feitos com regularidade e estão em dia?',
+'As instalações estão visíveis e bem etiquetadas para evitar problemas elétricos?',
+'Os funcionários realizam serviço de carga e descarga?',
+'Recebe insalubridade de acordo com a função?',
+'Recebe periculosidade de acordo com a função?',
+'Possui máquinas no ambiente de trabalho?'];
+const riskData=[['Físicos',['Ruído','Vibração','Calor','Frio','Radiações ionizantes','Radiações não ionizantes','Umidade','Pressões anormais']],['Químicos',['Poeiras','Fumos','Névoas','Neblinas','Gases','Vapores','Produtos químicos']],['Biológicos',['Bactérias','Fungos','Vírus','Parasitas','Bacilos','Outros']],['Ergonômicos',['Postura inadequada','Movimentos repetitivos','Levantamento de peso','Ritmo excessivo','Jornada prolongada']],['Acidentes',['Queda de altura','Choque elétrico','Máquinas e equipamentos','Incêndio','Queda de objetos','Corte/perfuração']]];
+function load(){try{state={...state,...JSON.parse(localStorage.getItem(DB)||'{}')}}catch(e){}}
+function persist(){try{localStorage.setItem(DB,JSON.stringify(state))}catch(error){toast('Falha ao salvar no dispositivo. Verifique o espaço disponível.');$('#saveState').textContent='Falha no salvamento local';throw error}}
+function toast(t){let el=$('#toast');el.textContent=t;el.classList.add('show');setTimeout(()=>el.classList.remove('show'),2200)}
+function showPage(id){if(id!=="editor" && current){if(saveTimer)autoSave();current=null;}$$('.page').forEach(x=>x.classList.add('hidden'));$('#'+id).classList.remove('hidden');$$('.nav').forEach(x=>x.classList.toggle('active',x.dataset.page===id));if(id==='dashboard')renderDashboard();if(id==='inspections')renderInspections();if(id==='companies')renderCompanies()}
+function start(){load();state.pending ||= {};if(!state.migrated){state.tech=null;for(const table of ['companies','inspections'])for(const row of state[table]){row.id ||= crypto.randomUUID();(state.pending[table] ||= {})[row.id]=crypto.randomUUID()}state.migrated=true;persist()}synchronize();if(state.tech){$('#login').classList.add('hidden');$('#app').classList.remove('hidden');setTech()}else{$('#login').classList.remove('hidden')}}
+function setTech(){let n=state.tech.name;$('#role').textContent=state.tech.role==='master'?'Chefe / master':'Técnico';$('#profileName').textContent=n;$('#helloName').textContent=n;$('#avatar').textContent=n[0].toUpperCase();renderDashboard()}
+$('#loginForm').onsubmit=login;$('#changePin').onclick=changePassword;
+$('#logout').onclick=()=>{if(saveTimer && current)autoSave();state.tech=null;persist();location.reload()};
+$$('.nav').forEach(b=>b.onclick=()=>showPage(b.dataset.page));$$('[data-goto]').forEach(b=>b.onclick=()=>showPage(b.dataset.goto));
+function renderDashboard(){let a=visibleInspections();$('#totalCount').textContent=a.length;$('#draftCount').textContent=a.filter(x=>x.status!=='Finalizada').length;$('#doneCount').textContent=a.filter(x=>x.status==='Finalizada').length;let recent=a.slice(-4).reverse();$('#recentList').innerHTML=recent.length?recent.map(itemHTML).join(''):'<div class="empty">Nenhuma inspeção cadastrada. Comece criando uma nova.</div>'}
+document.addEventListener('click',event=>{
+  const button=event.target.closest('button[data-edit-id],button[data-report-id]');
+  if(button?.hasAttribute('data-edit-id')) editInspection(button.dataset.editId);
+  else if(button) printReport(button.dataset.reportId);
+});
+function itemHTML(x){return `<div class="list-item"><div><b>${esc(x.company||'Empresa não informada')}</b><small>${esc(x.date||'Sem data')} · ${esc(x.unit||'Sem setor')} · ${esc(x.status||'Rascunho')}</small></div><div class="item-actions"><button class="secondary" data-edit-id="${esc(x.id)}">Abrir</button><button class="secondary" data-report-id="${esc(x.id)}">Relatório / PDF</button></div></div>`}
+function renderInspections(){$('#inspectionList').innerHTML=visibleInspections().length?'<div class="list-stack">'+visibleInspections().slice().reverse().map(itemHTML).join('')+'</div>':'<div class="empty">Nenhuma inspeção cadastrada.</div>'}
+function renderCompanies(){$('#companyList').innerHTML=state.companies.map(c=>`<div class="list-item"><div><b>${esc(c.name)}</b><small>${esc(c.cnpj||'CNPJ não informado')} · ${esc(c.address||'')}</small></div></div>`).join('');let sel=$('#fCompany');let v=sel.value;sel.innerHTML='<option value="">Selecione ou cadastre uma empresa</option>'+state.companies.map(c=>`<option>${esc(c.name)}</option>`).join('');sel.value=v}
+$('#companyForm').onsubmit=e=>{e.preventDefault();const row={id:crypto.randomUUID(),name:$('#companyName').value.trim(),cnpj:$('#companyCnpj').value,address:$('#companyAddress').value};state.companies.push(row);mark('companies',row);e.target.reset();renderCompanies();toast('Empresa salva neste dispositivo')};
+function renderQuestionnaire(saved={}){$('#visitQuestionnaire').innerHTML=visitQuestions.map((q,i)=>`<div class="question-row"><span>${i+1}. ${esc(q)}</span><div class="answer-options"><label><input type="radio" name="question_${i}" value="Sim" ${(saved[i]==='Sim')?'checked':''}> Sim</label><label><input type="radio" name="question_${i}" value="Não" ${(saved[i]==='Não')?'checked':''}> Não</label><label><input type="radio" name="question_${i}" value="N/A" ${(saved[i]==='N/A')?'checked':''}> N/A</label></div></div>`).join('')}
+function readQuestionnaire(){let a={};visitQuestions.forEach((q,i)=>{let v=$(`[name=\"question_${i}\"]:checked`);if(v)a[i]=v.value});return a}
+function newInspection(){clearTimeout(saveTimer);envIndex=0;current={id:crypto.randomUUID(),status:'Rascunho',tech:state.tech.name,created:new Date().toISOString(),environments:[{}],risks:{}};photos=[];signatureData='';$('#inspectionForm').reset();$('#fDate').value=new Date().toISOString().slice(0,10);$('#fEvaluator').value=state.tech.name;renderCompanies();renderEnvironments();renderQuestionnaire();renderRiskGroups();showPage('editor');step=0;loadEnvironment();showStep();autoSave()}
+function editInspection(id){clearTimeout(saveTimer);envIndex=0;current=structuredClone(visibleInspections().find(x=>x.id===id));if(!current)return;photos=current.photos||[];signatureData=current.signature||'';fillForm(current);renderEnvironments(current.environments);renderQuestionnaire(current.questionnaire||{});renderRiskGroups(current.risks);showPage('editor');step=0;loadEnvironment();showStep()}
+$('#newInspection').onclick=newInspection;$('#newInspection2').onclick=newInspection;
+function renderEnvironments(items=current?.environments||[{}]){$('#environments').innerHTML=items.map((e,i)=>`<div class="environment"><h3>Ambiente ${i+1}</h3><div class="form-grid"><label>Nome do ambiente<input data-env="name" value="${esc(e.name||'')}" placeholder="Ex.: Produção / Lavagem"></label><label>Tipo de construção<select data-env="construction"><option value="">Selecione</option>${['Alvenaria','Pré-moldado','Madeira','Drywall','Estrutura metálica','Gesso','PVC','Outro'].map(v=>`<option ${e.construction===v?'selected':''}>${v}</option>`).join('')}</select></label><label>Iluminação<select data-env="light"><option value="">Selecione</option>${['Natural','Natural aberto','Fluorescente','LED','Econômica','Outra'].map(v=>`<option ${e.light===v?'selected':''}>${v}</option>`).join('')}</select></label><label>Ventilação<select data-env="vent"><option value="">Selecione</option>${['Natural','Ar-condicionado','Exaustor / insuflador','Ventilador','Climatizador','Outra'].map(v=>`<option ${e.vent===v?'selected':''}>${v}</option>`).join('')}</select></label><label>Piso<input data-env="floor" value="${esc(e.floor||'')}" placeholder="Ex.: cerâmica, concreto"></label><label>Ruído (dB)<input data-env="noise" type="number" step="0.1" value="${esc(e.noise||'')}"></label><label class="span2">Descrição das atividades no ambiente<textarea data-env="activities" rows="2">${esc(e.activities||'')}</textarea></label><label class="span2">Máquinas e equipamentos<textarea data-env="machines" rows="2">${esc(e.machines||'')}</textarea></label><label class="span2">Observações<textarea data-env="notes" rows="2">${esc(e.notes||'')}</textarea></label></div></div>`).join('')}
+$('#addEnvironment').onclick=()=>{autoSave();current.environments.push({});envIndex=current.environments.length-1;renderEnvironments();loadEnvironment();autoSave()};
+let envIndex=0;function readEnvironments(){return $$('.environment').map((el,index)=>{let o={...current.environments[index]};el.querySelectorAll('[data-env]').forEach(i=>o[i.dataset.env]=i.value);return o})}
+function renderRiskGroups(saved={}){$('#riskGroups').innerHTML=riskData.map(([group,items])=>`<div class="risk-card"><h3>${group}</h3>${items.map((item,i)=>`<label class="checkline"><input type="checkbox" data-risk="${group}" value="${item}" ${(saved[group]?.items||[]).includes(item)?'checked':''}>${item}</label>`).join('')}<textarea data-risk-note="${group}" rows="2" placeholder="Agentes, fontes geradoras e observações...">${esc(saved[group]?.note||'')}</textarea></div>`).join('')}
+function readRisks(){let o={};riskData.forEach(([g])=>o[g]={items:$$(`[data-risk="${g}"]:checked`).map(x=>x.value),note:$(`[data-risk-note="${g}"]`).value});return o}
+const fields=['company','date','unit','companyContact','objective','count','workers','activities','ppe','training','riskNotes','actionPlan','suggestedPpe','evaluator','companySigner','conclusion'];
+const ids=['fCompany','fDate','fUnit','fCompanyContact','fObjective','fCount','fWorkers','fActivities','fPpe','fTraining','fRiskNotes','fActionPlan','fSuggestedPpe','fEvaluator','fCompanySigner','fConclusion'];
+const envFields=['count','workers','activities','ppe','training','riskNotes','actionPlan','suggestedPpe'];
+function loadEnvironment(){
+  current.environments ||= [{}];if(!current.environments.length)current.environments.push({});const e=current.environments[envIndex];
+  if(!current.envVersion && envIndex===0){
+    for(const key of [...envFields,'questionnaire','risks','photos']) if(current[key]!==undefined)e[key]=current[key];
+    current.envVersion=1;
+  }
+  for(const key of envFields) $('#'+ids[fields.indexOf(key)]).value=e[key]??'';
+  renderQuestionnaire(e.questionnaire);renderRiskGroups(e.risks);photos=e.photos||[];renderPhotoPreview();
+  $('#envSelect').innerHTML=current.environments.map((item,i)=>`<option value="${i}">${i+1}. ${esc(item.name||'Ambiente')}</option>`).join('');
+  $('#envSelect').value=envIndex;
+  $$('.environment').forEach((el,i)=>el.classList.toggle('hidden',i!==envIndex));
+}
+$('#envSelect').onchange=()=>{const next=Number($('#envSelect').value);autoSave();envIndex=next;loadEnvironment()};
+function collect(){
+ const o={environments:readEnvironments(),signature:signatureData},e=o.environments[envIndex];
+ ids.forEach((id,i)=>{(envFields.includes(fields[i])?e:o)[fields[i]]=$('#'+id).value});
+ const option=document.getElementById("envSelect").options[envIndex];if(option)option.textContent=(envIndex+1)+'. '+(e.name||'Ambiente');Object.assign(e,{questionnaire:readQuestionnaire(),risks:readRisks(),photos});
+ return o;
+}
+function autoSave(){clearTimeout(saveTimer);saveTimer=null;if(!current)return;$('#saveState').textContent='● Salvando...';$('#saveState').classList.add('saving');Object.assign(current,collect(),{updated:new Date().toISOString()});let idx=state.inspections.findIndex(x=>x.id===current.id);if(idx<0)state.inspections.push(current);else state.inspections[idx]=current;mark('inspections',current);setTimeout(()=>{$('#saveState').textContent='● Salvo neste dispositivo';$('#saveState').classList.remove('saving')},250)}
+let saveTimer;$('#inspectionForm').addEventListener('input',()=>{clearTimeout(saveTimer);saveTimer=setTimeout(autoSave,350)});$('#inspectionForm').addEventListener('change',()=>{clearTimeout(saveTimer);saveTimer=setTimeout(autoSave,200)});
+function fillForm(x){ids.forEach((id,i)=>$('#'+id).value=x[fields[i]]??'');renderCompanies();$('#fCompany').value=x.company||'';renderPhotoPreview();drawSignature()}
+function showStep(){ $$('.step').forEach((p,i)=>p.classList.toggle('hidden',i!==step));$$('#stepTabs button').forEach((b,i)=>b.classList.toggle('selected',i===step));$('#stepCount').textContent=`Etapa ${step+1} de 5`;$(`#prevStep`).disabled=step===0;$('#nextStep').classList.toggle('hidden',step===4);$('#finishInspection').classList.toggle('hidden',step!==4)}
+$$('#stepTabs button').forEach(b=>b.onclick=()=>{autoSave();step=+b.dataset.step;showStep()});$('#prevStep').onclick=()=>{autoSave();step=Math.max(0,step-1);showStep()};$('#nextStep').onclick=()=>{autoSave();step=Math.min(4,step+1);showStep()};
+$('#finishInspection').onclick=()=>{if(!$('#fConfirm').checked){toast('Confirme a revisão antes de finalizar');return}autoSave();current.status='Finalizada';current.finished=new Date().toISOString();mark('inspections',current);toast('Inspeção finalizada neste dispositivo');showPage('inspections')};
+async function compressImage(fileOrBlob){const url=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=reject;r.readAsDataURL(fileOrBlob)});const img=await new Promise((resolve,reject)=>{const im=new Image();im.onload=()=>resolve(im);im.onerror=reject;im.src=url});const max=1440,scale=Math.min(1,max/Math.max(img.width,img.height));const c=document.createElement('canvas');c.width=Math.round(img.width*scale);c.height=Math.round(img.height*scale);c.getContext('2d').drawImage(img,0,0,c.width,c.height);return c.toDataURL('image/jpeg',.78)}
+$('#fPhotos').onchange=async e=>{for(const file of e.target.files){try{const data=await compressImage(file);photos.push(data);renderPhotoPreview()}catch(err){toast('Não foi possível carregar uma das imagens')}}autoSave();e.target.value=''};
+function renderPhotoPreview(){$('#photoPreview').innerHTML='';photos.forEach((src,i)=>{const wrap=document.createElement('div');wrap.className='photo-thumb';const img=document.createElement('img');img.src=src;const del=document.createElement('button');del.type='button';del.className='remove-photo';del.textContent='×';del.title='Remover foto';del.onclick=()=>{photos.splice(i,1);renderPhotoPreview();autoSave()};wrap.append(img,del);$('#photoPreview').append(wrap)})}
+function addPhotoPreview(){renderPhotoPreview()}
+let cameraStream=null,cameraFacing='environment';
+async function openCamera(){if(!navigator.mediaDevices?.getUserMedia){toast('Câmera indisponível. Abra o sistema em HTTPS ou localhost e permita o acesso.');return}try{cameraStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:cameraFacing},audio:false});$('#cameraVideo').srcObject=cameraStream;$('#cameraMessage').textContent='Posicione a câmera e toque em Capturar.';$('#cameraModal').classList.remove('hidden')}catch(err){$('#cameraModal').classList.remove('hidden');$('#cameraMessage').textContent='Não foi possível acessar a câmera. Verifique a permissão do navegador e tente novamente.';toast('Permita o acesso à câmera no navegador')}}
+function closeCamera(){if(cameraStream){cameraStream.getTracks().forEach(t=>t.stop());cameraStream=null}$('#cameraVideo').srcObject=null;$('#cameraModal').classList.add('hidden')}
+$('#openCamera').onclick=openCamera;$('#closeCamera').onclick=closeCamera;
+$('#switchCamera').onclick=async()=>{cameraFacing=cameraFacing==='environment'?'user':'environment';if(cameraStream){cameraStream.getTracks().forEach(t=>t.stop());cameraStream=null}await openCamera()};
+$('#capturePhoto').onclick=async()=>{const v=$('#cameraVideo');if(!v.videoWidth){toast('Aguarde a câmera iniciar');return}const c=$('#cameraCanvas');const scale=Math.min(1,1440/Math.max(v.videoWidth,v.videoHeight));c.width=Math.round(v.videoWidth*scale);c.height=Math.round(v.videoHeight*scale);c.getContext('2d').drawImage(v,0,0,c.width,c.height);const data=c.toDataURL('image/jpeg',.8);photos.push(data);renderPhotoPreview();autoSave();closeCamera();toast('Foto anexada à inspeção')};
+const canvas=$('#signature'),ctx=canvas.getContext('2d');let drawing=false;
+function point(e){let r=canvas.getBoundingClientRect();return {x:(e.clientX-r.left)*canvas.width/r.width,y:(e.clientY-r.top)*canvas.height/r.height}}
+canvas.onpointerdown=e=>{drawing=true;canvas.setPointerCapture(e.pointerId);let p=point(e);ctx.beginPath();ctx.moveTo(p.x,p.y)};canvas.onpointermove=e=>{if(!drawing)return;let p=point(e);ctx.lineWidth=3;ctx.lineCap='round';ctx.strokeStyle='#153d32';ctx.lineTo(p.x,p.y);ctx.stroke()};canvas.onpointerup=()=>{drawing=false;signatureData=canvas.toDataURL();autoSave()};function drawSignature(){ctx.clearRect(0,0,canvas.width,canvas.height);if(signatureData){let im=new Image();im.onload=()=>ctx.drawImage(im,0,0,canvas.width,canvas.height);im.src=signatureData}}
+$('#clearSignature').onclick=()=>{ctx.clearRect(0,0,canvas.width,canvas.height);signatureData='';autoSave()};
+function printReport(id){let x=visibleInspections().find(i=>i.id===id);if(!x)return;const company=state.companies.find(c=>c.name===x.company)||{};const envs=(x.environments||[]).map((item,i)=>{
+ const e=!x.envVersion && i===0?{...x,...item}:item;
+ const rows=[['Construção',e.construction],['Piso',e.floor],['Iluminação',e.light],['Ventilação',e.vent],['Ruído (dB)',e.noise],['Máquinas',e.machines],['Atividades',e.activities],['Quantidade',e.count],['Colaboradores',e.workers],['EPIs utilizados',e.ppe],['Treinamentos',e.training],['Observações',e.notes],['Observações dos riscos',e.riskNotes],['Plano de ação',e.actionPlan],['EPI sugerido',e.suggestedPpe]];
+ return `<section><h2>Ambiente ${i+1} · ${esc(e.name)}</h2><table>${rows.map(([k,v])=>`<tr><th>${k}</th><td>${esc(v||'—')}</td></tr>`).join('')}</table><h3>Riscos</h3>${Object.entries(e.risks||{}).map(([k,v])=>`<p>${esc(k)}: ${esc(v.items.join(', '))} ${esc(v.note)}</p>`).join('')}<h3>Questionário</h3><table>${visitQuestions.map((q,j)=>`<tr><td>${esc(q)}</td><td>${esc(e.questionnaire?.[j]||'—')}</td></tr>`).join('')}</table><div class="photos">${(e.photos||[]).map(src=>`<img src="${esc(src)}">`).join('')}</div></section>`;
+ }).join('');const w=window.open('','_blank');if(!w){toast('Permita janelas pop-up para gerar o relatório');return}w.document.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Relatório de visita - CS Engenharia &amp; SST</title><style>@page{size:A4;margin:14mm}body{font:11px Arial,sans-serif;color:#222}h1{text-align:center;font-size:18px;margin:0 0 4px;color:#174536}h2{font-size:13px;background:#e9efeb;padding:7px;margin:14px 0 6px}h3{font-size:11px;margin:8px 0 5px}p{margin:4px 0}table{width:100%;border-collapse:collapse;margin:5px 0 10px}td,th{border:1px solid #777;padding:5px;text-align:left;vertical-align:top}th{background:#f1f3f2}.answer{width:65px;text-align:center;font-weight:bold}.meta{display:grid;grid-template-columns:1fr 1fr;gap:4px;border:1px solid #777;padding:8px}.field{border-bottom:1px solid #bbb;padding:4px}.field b{display:inline-block;min-width:125px}.signature{margin-top:35px;text-align:right}.signline{display:inline-block;border-top:1px solid #333;padding:5px 30px}.pagebreak{page-break-before:always}.small{font-size:10px}.photos img{width:110px;height:85px;object-fit:cover;margin:4px;border:1px solid #aaa}button{padding:8px 14px;background:#174536;color:#fff;border:0;border-radius:4px;margin:8px 0}@media print{button{display:none}}</style></head><body><button onclick="window.print()">Imprimir / Salvar em PDF</button><h1>CS Engenharia &amp; SST — RELATÓRIO DE VISITA TÉCNICA</h1><p style="text-align:center">SEGURANÇA E SAÚDE DO TRABALHO</p><div class="meta"><div class="field"><b>DATA DA VISITA:</b> ${esc(x.date||'—')}</div><div class="field"><b>RESPONSÁVEL TÉCNICO:</b> ${esc(x.tech||'—')}</div><div class="field"><b>EMPRESA:</b> ${esc(x.company||'—')}</div><div class="field"><b>CNPJ:</b> ${esc(company.cnpj||'—')}</div><div class="field"><b>SETOR / UNIDADE:</b> ${esc(x.unit||'—')}</div><div class="field"><b>CONTATO:</b> ${esc(x.companyContact||'—')}</div><div class="field" style="grid-column:span 2"><b>OBJETIVO / OBSERVAÇÕES:</b> ${esc(x.objective||'—')}</div></div>${envs}<h2>CONCLUSÃO</h2><p>${esc(x.conclusion||'—')}</p><div class="signature"><p>${esc(x.companySigner||'Responsável pela empresa')}</p>${x.signature?`<img width="250" src="${esc(x.signature)}"><br>`:''}<div class="signline">Assinatura do responsável</div></div></body></html>`);w.document.close()}
+window.printReport=printReport;
+function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+window.editInspection=editInspection;
+
+if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
+start();
+
+
+
