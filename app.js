@@ -67,7 +67,16 @@ function newInspection(){clearTimeout(saveTimer);envIndex=0;current={id:crypto.r
 function editInspection(id){clearTimeout(saveTimer);envIndex=0;current=structuredClone(visibleInspections().find(x=>x.id===id));if(!current)return;photos=current.photos||[];signatureData=current.signature||'';fillForm(current);renderEnvironments(current.environments);renderQuestionnaire(current.questionnaire||{});renderRiskGroups(current.risks);showPage('editor');step=0;loadEnvironment();showStep()}
 $('#newInspection').onclick=newInspection;$('#newInspection2').onclick=newInspection;
 function renderEnvironments(items=current?.environments||[{}]){$('#environments').innerHTML=items.map((e,i)=>`<div class="environment"><h3>Ambiente ${i+1}</h3><div class="form-grid"><label>Nome do ambiente<input data-env="name" value="${esc(e.name||'')}" placeholder="Ex.: Produção / Lavagem"></label><label>Tipo de construção<select data-env="construction"><option value="">Selecione</option>${['Alvenaria','Pré-moldado','Madeira','Drywall','Estrutura metálica','Gesso','PVC','Outro'].map(v=>`<option ${e.construction===v?'selected':''}>${v}</option>`).join('')}</select></label><label>Iluminação<select data-env="light"><option value="">Selecione</option>${['Natural','Natural aberto','Fluorescente','LED','Econômica','Outra'].map(v=>`<option ${e.light===v?'selected':''}>${v}</option>`).join('')}</select></label><label>Ventilação<select data-env="vent"><option value="">Selecione</option>${['Natural','Ar-condicionado','Exaustor / insuflador','Ventilador','Climatizador','Outra'].map(v=>`<option ${e.vent===v?'selected':''}>${v}</option>`).join('')}</select></label><label>Piso<input data-env="floor" value="${esc(e.floor||'')}" placeholder="Ex.: cerâmica, concreto"></label><label>Ruído (dB)<input data-env="noise" type="number" step="0.1" value="${esc(e.noise||'')}"></label><label class="span2">Descrição das atividades no ambiente<textarea data-env="activities" rows="2">${esc(e.activities||'')}</textarea></label><label class="span2">Máquinas e equipamentos<textarea data-env="machines" rows="2">${esc(e.machines||'')}</textarea></label><label class="span2">Observações<textarea data-env="notes" rows="2">${esc(e.notes||'')}</textarea></label></div></div>`).join('')}
-$('#addEnvironment').onclick=()=>{autoSave();current.environments.push({});envIndex=current.environments.length-1;renderEnvironments();loadEnvironment();autoSave()};
+$('#addEnvironment').onclick=()=>{
+  autoSave();
+  envIndex=current.environments.push({})-1;
+  step=1;
+  renderEnvironments();
+  loadEnvironment();
+  showStep();
+  autoSave();
+  $('.environment:not(.hidden) [data-env="name"]').focus();
+};
 let envIndex=0;function readEnvironments(){return $$('.environment').map((el,index)=>{let o={...current.environments[index]};el.querySelectorAll('[data-env]').forEach(i=>o[i.dataset.env]=i.value);return o})}
 function renderRiskGroups(saved={}){$('#riskGroups').innerHTML=riskData.map(([group,items])=>`<div class="risk-card"><h3>${group}</h3>${items.map((item,i)=>`<label class="checkline"><input type="checkbox" data-risk="${group}" value="${item}" ${(saved[group]?.items||[]).includes(item)?'checked':''}>${item}</label>`).join('')}<textarea data-risk-note="${group}" rows="2" placeholder="Agentes, fontes geradoras e observações...">${esc(saved[group]?.note||'')}</textarea></div>`).join('')}
 function readRisks(){let o={};riskData.forEach(([g])=>o[g]={items:$$(`[data-risk="${g}"]:checked`).map(x=>x.value),note:$(`[data-risk-note="${g}"]`).value});return o}

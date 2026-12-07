@@ -4,3 +4,38 @@
 @media(max-width:800px){.question-row{grid-template-columns:1fr}.answer-options{justify-content:flex-start}}
 .photo-tools{margin-top:22px;padding:16px;border:1px solid var(--line);border-radius:12px;background:#f9fbfa}.photo-tools h3{margin:0 0 6px;color:var(--green)}.photo-actions,.camera-actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px}.upload-label{display:inline-flex;align-items:center;justify-content:center;padding:11px 15px;border-radius:9px;background:var(--mint);color:var(--green);cursor:pointer}.upload-label input{display:none}.photo-thumb{position:relative;width:112px;height:96px}.photo-thumb img{width:100%;height:100%;object-fit:cover;border-radius:9px;border:1px solid var(--line)}.remove-photo{position:absolute;right:4px;top:4px;width:25px;height:25px;padding:0;border-radius:50%;background:#922;color:white}.camera-modal{position:fixed;inset:0;z-index:20;background:#071d17d9;display:grid;place-items:center;padding:16px}.camera-card{width:min(680px,100%);background:white;border-radius:16px;padding:18px}.camera-card video{display:block;width:100%;max-height:65vh;object-fit:contain;background:#101715;border-radius:10px;margin-top:12px}.camera-card h2{margin:0}.camera-actions{justify-content:space-between}.environment{background:#fcfdfc}
 @media(max-width:600px){.camera-card{padding:12px}.camera-actions button{flex:1}.photo-actions>*{width:100%}.photo-thumb{width:calc(33.333% - 8px);height:95px}}
+
+/* Keep wide native controls and long inspection names within their grid tracks. */
+.shell { grid-template-columns: 245px minmax(0, 1fr); }
+main, .panel, .form-grid > *, .list-item > *, .signature-wrap, .camera-card,
+input, select, textarea, .environment-tools > * { min-width: 0; }
+.page, .status { overflow-wrap: anywhere; }
+.environment-tools { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; margin-bottom: 16px; }
+.environment-tools label { flex: 1 1 200px; }
+.camera-card { max-height: calc(100dvh - 32px); overflow-y: auto; }
+@media (max-width: 800px) {
+  .shell { grid-template-columns: minmax(0, 1fr); }
+  .sidebar { position: static; order: 0; display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 4px; }
+  .sidebar details { grid-column: 1 / -1; padding: 0 8px; }
+  .sidebar summary { padding: 12px 0; cursor: pointer; }
+  .shell main { margin: 0 auto; padding: 18px 12px; }
+  .topbar { height: auto; min-height: 68px; flex-wrap: wrap; gap: 8px; padding-block: 10px; }
+  .top-actions { gap: 8px; flex-wrap: wrap; }
+  .status { display: inline; flex: 1; }
+  .panel, .environment { padding: 14px; }
+  .step-tabs { flex-wrap: wrap; overflow: visible; }
+  .step-tabs button { flex: 1 1 100px; white-space: normal; }
+  .list-item, .panel-head, .answer-options { flex-wrap: wrap; }
+  .list-item { text-align: start; }
+  button, .upload-label, .answer-options label, .checkline, summary { min-height: 44px; }
+  .remove-photo { width: 44px; }
+  input:not([type=radio]):not([type=checkbox]), textarea, select { font-size: 16px; }
+  .checkline { margin-block: 3px; }
+  .toast { width: max-content; max-width: calc(100% - 24px); }
+}
+@media (max-width: 480px) {
+  .environment-tools { display: grid; grid-template-columns: minmax(0,1fr); }
+  .stats { grid-template-columns: repeat(3,minmax(0,1fr)); }
+  .stats article { padding: 10px; }
+  .empty { padding: 12px; }
+}
