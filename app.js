@@ -147,7 +147,20 @@ window.printReport=printReport;
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 window.editInspection=editInspection;
 
-if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
+function flushDraft(){
+  if(current && saveTimer)autoSave();
+}
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden)flushDraft();
+  else synchronize();
+});
+window.addEventListener('pagehide',flushDraft);
+if('serviceWorker' in navigator){
+  navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'})
+    .then(()=>navigator.serviceWorker.ready)
+    .then(()=>{document.querySelector('#offlineReady').textContent='Aplicativo disponível offline neste navegador.'})
+    .catch(()=>{document.querySelector('#offlineReady').textContent='Não foi possível preparar o acesso offline. Reabra o site com internet.'});
+}
 start();
 
 

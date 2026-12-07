@@ -12,3 +12,7 @@ Modo local
 Sem chave, as três contas funcionam localmente com senha inicial 1234. Com a integração ativada, o primeiro acesso de cada conta no dispositivo exige validação online. O acesso offline usa a última senha validada localmente. Uma sessão do servidor dura sete dias. Se entrar offline ou a sessão expirar, volte a entrar online para enviar os dados pendentes.
 Empresas e inspeções ficam em localStorage, inclusive fotos e assinaturas. Use dispositivos de confiança. Apagar os dados do navegador antes da sincronização elimina os pendentes. O espaço disponível depende do navegador. A fila reenvia cada registro pelo mesmo identificador. Edições simultâneas na mesma inspeção conservam a última gravação recebida pelo servidor.
 Registros do protótipo são preservados. Dados antigos de questionário e fotos aparecem no primeiro ambiente. Gabriel visualiza inspeções de autores antigos.
+
+Acesso offline no navegador
+Abra o site online, entre na conta e aguarde a mensagem “Aplicativo disponível offline neste navegador”. Use o mesmo endereço, navegador e perfil ao voltar. Com uma sessão válida, as alterações são enviadas ao recuperar a conexão com o aplicativo aberto, inclusive ao voltar à aba. Se a sessão expirar ou tiver saído da conta, entre novamente online. O navegador precisa conservar os dados do site.
+Publicação: ao alterar os ficheiros da aplicação, incremente a versão de cacheName em sw.js para o navegador instalar o novo conjunto completo.

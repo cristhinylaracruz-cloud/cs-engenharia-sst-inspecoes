@@ -1,15 +1,39 @@
-﻿const CACHE = 'cs-engenharia-shell-v1-' + self.registration.scope;
-const FILES = ['./','./index.html','./styles.css','./config.js','./sync.js','./app.js','./manifest.webmanifest'];
-self.addEventListener('install', event => event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(FILES)).then(()=>self.skipWaiting())));
-self.addEventListener('activate', event => event.waitUntil(self.clients.claim()));
+﻿const scope = self.registration.scope;
+const prefix = 'cs-engenharia-shell-' + scope + ':';
+const cacheName = prefix + 'v2';
+const files = ['index.html', 'styles.css', 'config.js', 'sync.js', 'app.js', 'manifest.webmanifest'];
+const assets = new Set(files.map(file => new URL(file, scope).href));
+const indexUrl = new URL('index.html', scope).href;
+
+self.addEventListener('install', event => {
+  event.waitUntil((async () => {
+    const cache = await caches.open(cacheName);
+    await cache.addAll([...assets].map(url => new Request(url, {cache: 'reload'})));
+    await self.skipWaiting();
+  })());
+});
+
+self.addEventListener('activate', event => {
+  event.waitUntil((async () => {
+    for (const name of await caches.keys()) {
+      if ((name.startsWith(prefix) && name !== cacheName) || name === 'cs-engenharia-shell-v1-' + scope) {
+        await caches.delete(name);
+      }
+    }
+    await self.clients.claim();
+  })());
+});
+
 self.addEventListener('fetch', event => {
-  if (event.request.method !== 'GET' || !FILES.some(file=>new URL(file,self.registration.scope).href===event.request.url)) return;
-  event.respondWith((async()=>{
-    const cache=await caches.open(CACHE);
-    try {
-      const response=await fetch(event.request);
-      if(response.ok) await cache.put(event.request,response.clone());
-      return response;
-    } catch(error) { return await cache.match(event.request) || Response.error(); }
+  const {request} = event;
+  if (request.method !== 'GET') return;
+  const url = new URL(request.url);
+  url.search = '';
+  const key = request.mode === 'navigate' && url.href === scope ? indexUrl : url.href;
+  if (!assets.has(key)) return;
+  event.respondWith((async () => {
+    const cache = await caches.open(cacheName);
+    const cached = await cache.match(key);
+    return cached || fetch(request);
   })());
 });
