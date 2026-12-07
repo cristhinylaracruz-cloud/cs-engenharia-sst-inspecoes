@@ -1,4 +1,4 @@
-﻿begin;
+begin;
 
 create schema if not exists extensions;
 create extension if not exists pgcrypto with schema extensions;
@@ -9,6 +9,11 @@ create table if not exists cs_private.sessions (
   digest bytea primary key,
   username text not null,
   expires timestamptz not null
+);
+
+create table if not exists cs_private.deleted_inspections (
+  id text primary key,
+  tech text
 );
 
 create unique index if not exists cs_companies_id_uq on public.companies(id);
@@ -65,6 +70,8 @@ returns jsonb language plpgsql security definer set search_path='' as $$
 declare u public.team_users:=cs_private.who(ticket);
 begin
   return jsonb_build_object(
+    'deleted_inspections',(select coalesce(jsonb_agg(d.id),'[]')
+      from cs_private.deleted_inspections d where u.role='master' or lower(d.tech)=lower(u.username)),
     'companies',(select coalesce(jsonb_agg(to_jsonb(c) order by c.created_at,c.id),'[]')
                  from public.companies c),
     'inspections',(select coalesce(jsonb_agg(
@@ -84,6 +91,8 @@ begin
     values(rid,record_data->>'name',record_data->>'cnpj',record_data->>'address',now())
     on conflict(id) do update set name=excluded.name,cnpj=excluded.cnpj,address=excluded.address;
   elsif kind='inspections' and (u.role='master' or lower(record_data->>'tech')=lower(u.username)) then
+    perform pg_advisory_xact_lock(hashtextextended(rid,0));
+    if exists(select 1 from cs_private.deleted_inspections where id=rid) then return true; end if;
     insert into public.inspections as i(id,company,date,unit,tech,status,payload,updated_at)
     values(rid,record_data->>'company',record_data->>'date',record_data->>'unit',
            record_data->>'tech',record_data->>'status',record_data,now())
@@ -95,6 +104,22 @@ begin
   end if;
   return true;
 end $$;
+
+create or replace function public.cs_delete_inspection(ticket text, inspection_id text)
+returns boolean language plpgsql security definer set search_path='' as $$
+declare u public.team_users:=cs_private.who(ticket); owner_name text;
+begin
+  perform pg_advisory_xact_lock(hashtextextended(inspection_id,0));
+  select i.tech into owner_name from public.inspections i where i.id=inspection_id for update;
+  if not found then return true; end if;
+  if u.role<>'master' and lower(owner_name) is distinct from lower(u.username) then raise insufficient_privilege; end if;
+  insert into cs_private.deleted_inspections(id,tech) values(inspection_id,owner_name) on conflict(id) do nothing;
+  delete from public.inspections where id=inspection_id;
+  return true;
+end $$;
+
+revoke all on function public.cs_delete_inspection(text,text) from public;
+grant execute on function public.cs_delete_inspection(text,text) to anon;
 
 create or replace function public.cs_password(ticket text, pass text)
 returns boolean language plpgsql security definer set search_path='' as $$

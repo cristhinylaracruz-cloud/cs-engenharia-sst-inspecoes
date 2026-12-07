@@ -65,13 +65,34 @@ async function synchronize() {
         persist();
       }
     }
+    let deleteError;
+    for(const [id,actor] of Object.entries(state.pending.deletions || {})){
+      if(actor!==state.tech.name && state.tech.role!=='master')continue;
+      try{
+        await rpc('delete_inspection',{ticket:state.tech.token,inspection_id:id});
+        delete state.pending.deletions[id];
+        persist();
+      }catch(error){deleteError=error;break}
+    }
     const data=await rpc('read',{ticket:state.tech.token});
     for (const table of ['companies','inspections']) {
       const merged=new Map(state[table].map(row=>[row.id,row]));
-      for (const row of data[table]) if (!state.pending[table]?.[row.id]) merged.set(row.id,row);
+      for (const row of data[table]) {
+        if(table==='inspections' && Object.hasOwn(state.pending.deletions || {},row.id))continue;
+        if(!state.pending[table]?.[row.id])merged.set(row.id,row);
+      }
+      if(table==='inspections')for(const id of data.deleted_inspections || []){
+        merged.delete(id);
+        if(state.pending.inspections)delete state.pending.inspections[id];
+        if(current?.id===id){
+          clearTimeout(saveTimer);saveTimer=null;current=null;
+          showPage('inspections');toast('Esta inspeção foi excluída.');
+        }
+      }
       state[table]=Array.from(merged.values());
     }
     persist(); renderDashboard(); renderCompanies(); renderInspections();
+    if(deleteError)throw deleteError;
     statusText('Sincronizado · '+new Date().toLocaleTimeString('pt-BR'));
   } catch(error) { statusText('Sincronização pendente · '+error.message); }
   finally { syncing=false; }

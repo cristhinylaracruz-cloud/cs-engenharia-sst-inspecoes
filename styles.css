@@ -39,3 +39,4 @@ input, select, textarea, .environment-tools > * { min-width: 0; }
   .stats article { padding: 10px; }
   .empty { padding: 12px; }
 }
+.delete-inspection { color: #8a2525; background: #fff0ef; }

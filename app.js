@@ -51,14 +51,30 @@ function setTech(){let n=state.tech.name;$('#role').textContent=state.tech.role=
 $('#loginForm').onsubmit=login;$('#changePin').onclick=changePassword;
 $('#logout').onclick=()=>{if(saveTimer && current)autoSave();state.tech=null;persist();location.reload()};
 $$('.nav').forEach(b=>b.onclick=()=>showPage(b.dataset.page));$$('[data-goto]').forEach(b=>b.onclick=()=>showPage(b.dataset.goto));
-function renderDashboard(){let a=visibleInspections();$('#totalCount').textContent=a.length;$('#draftCount').textContent=a.filter(x=>x.status!=='Finalizada').length;$('#doneCount').textContent=a.filter(x=>x.status==='Finalizada').length;let recent=a.slice(-4).reverse();$('#recentList').innerHTML=recent.length?recent.map(itemHTML).join(''):'<div class="empty">Nenhuma inspeção cadastrada. Comece criando uma nova.</div>'}
+function renderDashboard(){let a=visibleInspections();$('#totalCount').textContent=a.length;$('#draftCount').textContent=a.filter(x=>x.status!=='Finalizada').length;$('#doneCount').textContent=a.filter(x=>x.status==='Finalizada').length;let recent=a.slice(-4).reverse();$('#recentList').innerHTML=recent.length?recent.map(row=>itemHTML(row)).join(''):'<div class="empty">Nenhuma inspeção cadastrada. Comece criando uma nova.</div>'}
 document.addEventListener('click',event=>{
-  const button=event.target.closest('button[data-edit-id],button[data-report-id]');
+  const button=event.target.closest('button[data-edit-id],button[data-report-id],button[data-delete-id]');
   if(button?.hasAttribute('data-edit-id')) editInspection(button.dataset.editId);
+  else if(button?.hasAttribute('data-delete-id')) deleteInspection(button.dataset.deleteId);
   else if(button) printReport(button.dataset.reportId);
 });
-function itemHTML(x){return `<div class="list-item"><div><b>${esc(x.company||'Empresa não informada')}</b><small>${esc(x.date||'Sem data')} · ${esc(x.unit||'Sem setor')} · ${esc(x.status||'Rascunho')}</small></div><div class="item-actions"><button class="secondary" data-edit-id="${esc(x.id)}">Abrir</button><button class="secondary" data-report-id="${esc(x.id)}">Relatório / PDF</button></div></div>`}
-function renderInspections(){$('#inspectionList').innerHTML=visibleInspections().length?'<div class="list-stack">'+visibleInspections().slice().reverse().map(itemHTML).join('')+'</div>':'<div class="empty">Nenhuma inspeção cadastrada.</div>'}
+function itemHTML(x, allowDelete=false){return `<div class="list-item"><div><b>${esc(x.company||'Empresa não informada')}</b><small>${esc(x.date||'Sem data')} · ${esc(x.unit||'Sem setor')} · ${esc(x.status||'Rascunho')}</small></div><div class="item-actions"><button class="secondary" data-edit-id="${esc(x.id)}">Abrir</button><button class="secondary" data-report-id="${esc(x.id)}">Relatório / PDF</button>${allowDelete?`<button type="button" class="secondary delete-inspection" data-delete-id="${esc(x.id)}">Excluir</button>`:''}</div></div>`}
+function deleteInspection(id){
+  const row=visibleInspections().find(item=>item.id===id);
+  if(!row)return;
+  const description=[row.company || 'Empresa não informada',row.unit,row.date].filter(Boolean).join(' · ');
+  if(!window.confirm('Excluir a inspeção '+description+'? A exclusão é permanente e será sincronizada com a equipe.'))return;
+  const previousRows=state.inspections, previousPending=state.pending;
+  state.inspections=previousRows.filter(item=>item.id!==id);
+  state.pending={...previousPending,inspections:{...previousPending.inspections},
+    deletions:{...previousPending.deletions,[id]:state.tech.name}};
+  delete state.pending.inspections[id];
+  try{persist()}catch{state.inspections=previousRows;state.pending=previousPending;return}
+  renderInspections();renderDashboard();
+  toast('Inspeção excluída neste dispositivo');
+  synchronize();
+}
+function renderInspections(){$('#inspectionList').innerHTML=visibleInspections().length?'<div class="list-stack">'+visibleInspections().slice().reverse().map(row=>itemHTML(row,true)).join('')+'</div>':'<div class="empty">Nenhuma inspeção cadastrada.</div>'}
 function renderCompanies(){$('#companyList').innerHTML=state.companies.map(c=>`<div class="list-item"><div><b>${esc(c.name)}</b><small>${esc(c.cnpj||'CNPJ não informado')} · ${esc(c.address||'')}</small></div></div>`).join('');let sel=$('#fCompany');let v=sel.value;sel.innerHTML='<option value="">Selecione ou cadastre uma empresa</option>'+state.companies.map(c=>`<option>${esc(c.name)}</option>`).join('');sel.value=v}
 $('#companyForm').onsubmit=e=>{e.preventDefault();const row={id:crypto.randomUUID(),name:$('#companyName').value.trim(),cnpj:$('#companyCnpj').value,address:$('#companyAddress').value};state.companies.push(row);mark('companies',row);e.target.reset();renderCompanies();toast('Empresa salva neste dispositivo')};
 function renderQuestionnaire(saved={}){$('#visitQuestionnaire').innerHTML=visitQuestions.map((q,i)=>`<div class="question-row"><span>${i+1}. ${esc(q)}</span><div class="answer-options"><label><input type="radio" name="question_${i}" value="Sim" ${(saved[i]==='Sim')?'checked':''}> Sim</label><label><input type="radio" name="question_${i}" value="Não" ${(saved[i]==='Não')?'checked':''}> Não</label><label><input type="radio" name="question_${i}" value="N/A" ${(saved[i]==='N/A')?'checked':''}> N/A</label></div></div>`).join('')}
