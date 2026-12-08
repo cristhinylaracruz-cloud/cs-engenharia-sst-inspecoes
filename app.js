@@ -90,9 +90,10 @@ const safetyGroups=[
 const safetyStatuses=['Adequado','Inadequado','Ausente'];
 function choiceRow(attribute,group,item,name,checked,value,choices){
   return `<div class="risk-row"><label class="checkline"><input type="checkbox" ${attribute}="${esc(group)}" value="${esc(item)}" ${checked?'checked':''}>${esc(item)}</label>
-    <div class="row-options" ${checked?'':'hidden'} role="group" aria-label="${esc(item)}">${choices.map(choice=>
-      `<label><input type="radio" name="${esc(name)}" value="${esc(choice)}" ${checked && choice===value?'checked':''}><span>${esc(choice)}</span></label>`
-    ).join('')}</div></div>`;
+    <select class="row-options" id="${esc(name)}" aria-label="${attribute==='data-risk'?'Exposição':'Status'} — ${esc(item)}" ${checked?'':'hidden disabled'}>
+      <option value="">Escolher</option>${choices.map(choice=>
+        `<option value="${esc(choice)}" ${checked && choice===value?'selected':''}>${esc(choice)}</option>`
+      ).join('')}</select></div>`;
 }
 function safetyCards(env,index){
   return safetyGroups.map(([key,label,items])=>{
@@ -103,7 +104,7 @@ function safetyCards(env,index){
   }).join('');
 }
 function selectedStatus(input){
-  return input.closest('.risk-row').querySelector('input[type=radio]:checked')?.value || '';
+  return input.closest('.risk-row').querySelector('.row-options').value;
 }
 function safetyReportRows(env){
   return safetyGroups.map(([key,label])=>{
@@ -167,10 +168,9 @@ $('#inspectionForm').addEventListener('change',event=>{
   const row=event.target.closest('.risk-row');
   if(!row)return;
   if(event.target.type!=='checkbox')return;
-  row.querySelector('.row-options').hidden=!event.target.checked;
-  if(!event.target.checked){
-    for(const radio of row.querySelectorAll('input[type=radio]'))radio.checked=false;
-  }
+  const select=row.querySelector('.row-options');
+  select.hidden=select.disabled=!event.target.checked;
+  if(select.disabled)select.value='';
 });
 function readRisks(){
   const risks={};
