@@ -41,9 +41,11 @@ input, select, textarea, .environment-tools > * { min-width: 0; }
 }
 .delete-inspection { color: #8a2525; background: #fff0ef; }
 
-.risk-row { display:grid; grid-template-columns:minmax(0,1fr) 9rem; align-items:center; gap:8px; border-bottom:1px solid var(--line); }
-.risk-row .checkline { margin:0; padding:8px 0; min-height:44px; overflow-wrap:anywhere; }
-.risk-row input { flex:none; }
-.risk-row select { padding:7px 2px; min-height:44px; }
-.risk-row select:disabled { color:var(--muted); background:var(--bg); }
-@media(max-width:480px){ .risk-row { grid-template-columns:minmax(0,1fr) 9rem; } }
+.risk-row { display:flex; flex-wrap:wrap; align-items:center; gap:4px 10px; padding:6px 0; border-bottom:1px solid var(--line); }
+.risk-row .checkline { flex:1 1 9rem; margin:0; min-height:44px; overflow-wrap:anywhere; }
+.row-options { display:flex; flex:1 1 17rem; flex-wrap:wrap; gap:4px; }
+.row-options label { position:relative; flex:1 0 auto; cursor:pointer; }
+.row-options input { position:absolute; opacity:0; width:1px; height:1px; }
+.row-options span { display:grid; place-items:center; min-height:44px; padding:4px; border:1px solid var(--line); border-radius:7px; font-size:11px; font-weight:650; background:white; }
+.row-options input:checked + span { background:var(--green); color:white; }
+.row-options input:focus-visible + span { outline:3px solid #558574; outline-offset:1px; }
