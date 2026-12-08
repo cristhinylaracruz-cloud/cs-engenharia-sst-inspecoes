@@ -41,9 +41,10 @@ input, select, textarea, .environment-tools > * { min-width: 0; }
 }
 .delete-inspection { color: #8a2525; background: #fff0ef; }
 
-.risk-row { display:flex; flex-wrap:wrap; align-items:center; gap:4px 10px; padding:6px 0; border-bottom:1px solid var(--line); }
+.risk-row { display:flex; flex-wrap:wrap; align-items:center; gap:2px 10px; padding:2px 0; border-bottom:1px solid var(--line); }
 .risk-row .checkline { flex:1 1 9rem; margin:0; min-height:44px; overflow-wrap:anywhere; }
 .row-options { display:flex; flex:1 1 17rem; flex-wrap:wrap; gap:4px; }
+.row-options[hidden] { display:none; }
 .row-options label { position:relative; flex:1 0 auto; cursor:pointer; }
 .row-options input { position:absolute; opacity:0; width:1px; height:1px; }
 .row-options span { display:grid; place-items:center; min-height:44px; padding:4px; border:1px solid var(--line); border-radius:7px; font-size:11px; font-weight:650; background:white; }
