@@ -40,3 +40,10 @@ input, select, textarea, .environment-tools > * { min-width: 0; }
   .empty { padding: 12px; }
 }
 .delete-inspection { color: #8a2525; background: #fff0ef; }
+
+.risk-row { display:grid; grid-template-columns:minmax(0,1fr) 8.3rem; align-items:center; gap:8px; border-bottom:1px solid var(--line); }
+.risk-row .checkline { margin:0; padding:8px 0; min-height:44px; overflow-wrap:anywhere; }
+.risk-row input { flex:none; }
+.risk-row select { padding:7px 2px; min-height:44px; }
+.risk-row select:disabled { color:var(--muted); background:var(--bg); }
+@media(max-width:480px){ .risk-row { grid-template-columns:minmax(0,1fr) 7.6rem; } }
