@@ -1,47 +1,33 @@
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const DB='metra_sst_v1'; let state={tech:null,companies:[],inspections:[]}, current=null, step=0, photos=[], signatureData='';
+// As chaves originais identificam as respostas nas inspeções salvas.
 const visitQuestions=[
-'Recebe algum tipo de integração na sua admissão?',
-'Possuem Ordem de Serviço (NR-01) e recebem orientações relacionadas ao trabalho?',
-'Possuem normativas internas?',
-'Faz algum serviço externo ou em vias públicas?',
-'Se faz esses serviços, é de carro?',
-'Ou de moto?',
-'Realiza trabalho no sol? Com que frequência?',
-'Faz uso de camisa com UV?',
-'Se trabalha exposto ao sol, recebe protetor solar?',
-'Recebe algum EPI?',
-'Faz uso desse EPI?',
-'Existe controle de validade dos EPIs e reposição?',
-'Trabalham em ambiente úmido? Com que frequência?',
-'Iluminação adequada?',
-'Faz manipulação de produtos químicos? Se sim, relatar e solicitar FISPQ.',
-'Realiza trabalho em altura (superior a 2 metros)? Com que frequência?',
-'Tem risco de queda de mesmo nível?',
-'Trabalha com equipamentos cortantes?',
-'Os postos de trabalho são sinalizados com placas de uso obrigatório?',
-'Trabalha a maior parte do tempo sentado?',
-'Trabalha a maior parte do tempo em pé?',
-'Realiza movimentos repetitivos?',
-'Extintores de incêndio estão dentro da validade?',
-'Extintores de incêndio estão sinalizados?',
-'Mobiliários adequados?',
-'A cadeira é ergonômica?',
-'No local de trabalho, ao sentar, o espaço tem 3 m² livres no chão?',
-'As instalações possuem conforto necessário para o bem-estar do funcionário?',
-'Possui refeitório ou local para uma possível refeição?',
-'Possui bebedouro? Quantos?',
-'Os copos de água são individuais?',
-'Os funcionários possuem armários?',
-'Possuem pausas definidas para o trabalho (descanso)?',
-'Funcionários possuem banheiros privativos e higienizados, separados por sexo?',
-'Os exames médicos periódicos são feitos com regularidade e estão em dia?',
-'As instalações estão visíveis e bem etiquetadas para evitar problemas elétricos?',
-'Os funcionários realizam serviço de carga e descarga?',
-'Recebe insalubridade de acordo com a função?',
-'Recebe periculosidade de acordo com a função?',
-'Possui máquinas no ambiente de trabalho?'];
-const riskData=[['Físicos',['Ruído','Vibração','Calor','Frio','Radiações ionizantes','Radiações não ionizantes','Umidade','Pressões anormais']],['Químicos',['Poeiras','Fumos','Névoas','Neblinas','Gases','Vapores','Produtos químicos']],['Biológicos',['Bactérias','Fungos','Vírus','Parasitas','Bacilos','Outros','limpeza de banheiro','Microrganismos e parasitas infecciosos vivos e suas toxinas','Contato com pacientes com doenças infectocontagiosas ou material infectante em serviços de saúde','Contato com animais infectados, vísceras ou outros materiais contaminados','Preparação de soros, vacinas e outros produtos com animais infectados','Autópsia, anatomia e anatomopatologia','Exumação de corpos','Manuseio de resíduos animais deteriorados','Galerias, fossas e tanques de esgoto','Esvaziamento de biodigestores','Coleta ou industrialização de lixo']],['Ergonômicos',['Postura inadequada','Movimentos repetitivos','Levantamento de peso','Ritmo excessivo','Jornada prolongada','trabalho em pé','sentado','Mobiliário inadequado','mobiliario adequado','movimentação manual de cargas','esforço fisico','Monotonia']],['Acidentes',['Quedas (mesmo)','Quedas de nivel maior que 2metros','Queda de objetos','Cortes/perfurações','Prensagem/esmagamento','Máquinas/equipamentos','Choque elétrico','Incêndio/explosão','Veículos/atropelamento','Piso/arranjo físico','Altura/espaço confinado']]];
+  [0,'Recebe algum tipo de integração na sua admissão?'],
+  [1,'Possuem Ordem de Serviço (NR-01) e recebem orientações relacionadas ao trabalho?'],
+  [2,'Possuem normativas internas?'],
+  [3,'Faz algum serviço externo ou em vias públicas?'],
+  [4,'Se faz esses serviços, é de carro?'],
+  [5,'Ou de moto?'],
+  [6,'Realiza trabalho no sol? Com que frequência?'],
+  [7,'Faz uso de camisa com UV?'],
+  [8,'Se trabalha exposto ao sol, recebe protetor solar?'],
+  [12,'Trabalham em ambiente úmido? Com que frequência?'],
+  [26,'No local de trabalho, ao sentar, o espaço tem 3 m² livres no chão?'],
+  [27,'As instalações possuem conforto necessário para o bem-estar do funcionário?'],
+  [28,'Possui refeitório ou local para uma possível refeição?'],
+  [29,'Possui bebedouro? Quantos?'],
+  [30,'Os copos de água são individuais?'],
+  [31,'Os funcionários possuem armários?'],
+  [32,'Possuem pausas definidas para o trabalho (descanso)?'],
+  [33,'Funcionários possuem banheiros privativos e higienizados, separados por sexo?'],
+  [34,'Os exames médicos periódicos são feitos com regularidade e estão em dia?'],
+  [35,'As instalações estão visíveis e bem etiquetadas para evitar problemas elétricos?'],
+  [36,'Os funcionários realizam serviço de carga e descarga?'],
+  [37,'Recebe insalubridade de acordo com a função?'],
+  [38,'Recebe periculosidade de acordo com a função?'],
+  [39,'Possui máquinas no ambiente de trabalho?']
+];
+const riskData=[['Físicos',['Ruído','Vibração','Calor','Frio','Radiações ionizantes','Radiações não ionizantes','Umidade','Pressões anormais']],['Químicos',['Poeiras','Fumos','Névoas','Neblinas','Gases','Vapores','Produtos químicos']],['Biológicos',['Bactérias','Fungos','Vírus','Parasitas','Bacilos','Outros','Limpeza de banheiro','Microrganismos e parasitas infecciosos vivos e suas toxinas','Contato com pacientes com doenças infectocontagiosas ou material infectante em serviços de saúde','Contato com animais infectados, vísceras ou outros materiais contaminados','Preparação de soros, vacinas e outros produtos com animais infectados','Autópsia, anatomia e anatomopatologia','Exumação de corpos','Manuseio de resíduos animais deteriorados','Galerias, fossas e tanques de esgoto','Esvaziamento de biodigestores','Coleta ou industrialização de lixo']],['Ergonômicos',['Postura inadequada','Movimentos repetitivos','Levantamento de peso','Ritmo excessivo','Jornada prolongada','Trabalho em pé','Trabalho sentado','Mobiliário inadequado','Mobiliário adequado','Movimentação manual de cargas','Esforço físico','Monotonia']],['Acidentes',['Quedas de mesmo nível','Quedas de nivel maior que 2metros','Queda de objetos','Cortes/perfurações','Prensagem/esmagamento','Máquinas/equipamentos','Choque elétrico','Incêndio/explosão','Veículos/atropelamento','Piso/arranjo físico','Altura/espaço confinado']]];
 function load(){try{state={...state,...JSON.parse(localStorage.getItem(DB)||'{}')}}catch(e){}}
 function persist(){try{localStorage.setItem(DB,JSON.stringify(state))}catch(error){toast('Falha ao salvar no dispositivo. Verifique o espaço disponível.');$('#saveState').textContent='Falha no salvamento local';throw error}}
 function toast(t){let el=$('#toast');el.textContent=t;el.classList.add('show');setTimeout(()=>el.classList.remove('show'),2200)}
@@ -78,8 +64,8 @@ function deleteInspection(id){
 function renderInspections(){$('#inspectionList').innerHTML=visibleInspections().length?'<div class="list-stack">'+visibleInspections().slice().reverse().map(row=>itemHTML(row,true)).join('')+'</div>':'<div class="empty">Nenhuma inspeção cadastrada.</div>'}
 function renderCompanies(){$('#companyList').innerHTML=state.companies.map(c=>`<div class="list-item"><div><b>${esc(c.name)}</b><small>${esc(c.cnpj||'CNPJ não informado')} · ${esc(c.address||'')}</small></div></div>`).join('');let sel=$('#fCompany');let v=sel.value;sel.innerHTML='<option value="">Selecione ou cadastre uma empresa</option>'+state.companies.map(c=>`<option>${esc(c.name)}</option>`).join('');sel.value=v}
 $('#companyForm').onsubmit=e=>{e.preventDefault();const row={id:crypto.randomUUID(),name:$('#companyName').value.trim(),cnpj:$('#companyCnpj').value,address:$('#companyAddress').value};state.companies.push(row);mark('companies',row);e.target.reset();renderCompanies();toast('Empresa salva neste dispositivo')};
-function renderQuestionnaire(saved={}){$('#visitQuestionnaire').innerHTML=visitQuestions.map((q,i)=>`<div class="question-row"><span>${i+1}. ${esc(q)}</span><div class="answer-options"><label><input type="radio" name="question_${i}" value="Sim" ${(saved[i]==='Sim')?'checked':''}> Sim</label><label><input type="radio" name="question_${i}" value="Não" ${(saved[i]==='Não')?'checked':''}> Não</label><label><input type="radio" name="question_${i}" value="N/A" ${(saved[i]==='N/A')?'checked':''}> N/A</label></div></div>`).join('')}
-function readQuestionnaire(){let a={};visitQuestions.forEach((q,i)=>{let v=$(`[name=\"question_${i}\"]:checked`);if(v)a[i]=v.value});return a}
+function renderQuestionnaire(saved={}){$('#visitQuestionnaire').innerHTML=visitQuestions.map(([i,q],position)=>`<div class="question-row"><span>${position+1}. ${esc(q)}</span><div class="answer-options"><label><input type="radio" name="question_${i}" value="Sim" ${(saved[i]==='Sim')?'checked':''}> Sim</label><label><input type="radio" name="question_${i}" value="Não" ${(saved[i]==='Não')?'checked':''}> Não</label><label><input type="radio" name="question_${i}" value="N/A" ${(saved[i]==='N/A')?'checked':''}> N/A</label></div></div>`).join('')}
+function readQuestionnaire(){let a={};visitQuestions.forEach(([i])=>{let v=$(`[name=\"question_${i}\"]:checked`);if(v)a[i]=v.value});return a}
 function newInspection(){clearTimeout(saveTimer);envIndex=0;current={id:crypto.randomUUID(),status:'Rascunho',tech:state.tech.name,created:new Date().toISOString(),environments:[{}],risks:{}};photos=[];signatureData='';$('#inspectionForm').reset();$('#fDate').value=new Date().toISOString().slice(0,10);$('#fEvaluator').value=state.tech.name;renderCompanies();renderEnvironments();renderQuestionnaire();renderRiskGroups();showPage('editor');step=0;loadEnvironment();showStep();autoSave()}
 function editInspection(id){clearTimeout(saveTimer);envIndex=0;current=structuredClone(visibleInspections().find(x=>x.id===id));if(!current)return;photos=current.photos||[];signatureData=current.signature||'';fillForm(current);renderEnvironments(current.environments);renderQuestionnaire(current.questionnaire||{});renderRiskGroups(current.risks);showPage('editor');step=0;loadEnvironment();showStep()}
 $('#newInspection2').onclick=newInspection;
@@ -108,16 +94,18 @@ let envIndex=0;function readEnvironments(){return $$('.environment').map((el,ind
   return o})}
 const groupLabels={
   'Físicos':'Risco físico','Químicos':'Risco Químico','Biológicos':'Risco Biológicos',
-  'Ergonômicos':'Riscos Ergonomicos','Acidentes':'Risco de Acidentes'
+  'Ergonômicos':'Riscos Ergonômicos','Acidentes':'Risco de Acidentes'
 };
 const legacyRiskLabels=new Map([
-  ['Limpeza de banheiro','limpeza de banheiro'],
-  ['Trabalho em pé','trabalho em pé'],
-  ['Trabalho sentado','sentado'],
-  ['Mobiliário adequado','mobiliario adequado'],
-  ['Movimentação manual de cargas','movimentação manual de cargas'],
-  ['Esforço físico intenso','esforço fisico'],
-  ['Quedas (mesmo nível)','Quedas (mesmo)'],
+  ['limpeza de banheiro','Limpeza de banheiro'],
+  ['trabalho em pé','Trabalho em pé'],
+  ['sentado','Trabalho sentado'],
+  ['mobiliario adequado','Mobiliário adequado'],
+  ['movimentação manual de cargas','Movimentação manual de cargas'],
+  ['esforço fisico','Esforço físico'],
+  ['Quedas (mesmo)','Quedas de mesmo nível'],
+  ['Esforço físico intenso','Esforço físico'],
+  ['Quedas (mesmo nível)','Quedas de mesmo nível'],
   ['Quedas de nível maior que 2 metros','Quedas de nivel maior que 2metros']
 ]);
 const exposureLevels=['EVENTUAL','INTERMITENTE','PERMANENTE'];
@@ -273,7 +261,7 @@ $('#clearSignature').onclick=()=>{ctx.clearRect(0,0,canvas.width,canvas.height);
 function printReport(id){let x=visibleInspections().find(i=>i.id===id);if(!x)return;const company=state.companies.find(c=>c.name===x.company)||{};const envs=(x.environments||[]).map((item,i)=>{
  const e=!x.envVersion && i===0?{...x,...item}:item;
  const rows=[['Construção',e.construction],['Piso',e.floor],['Iluminação',e.light],['Ventilação',e.vent],['Ruído (dB)',e.noise],['Máquinas',e.machines],['Descrição do Ambiente',e.description],['Descrição das atividades do ambiente',e.environmentActivities ?? e.activities],['Atividades dos colaboradores',e.activities],['Quantidade',e.count],['Colaboradores',e.workers],['Treinamentos',e.training],['Observações',e.notes],['Observações dos riscos',e.riskNotes],['Plano de ação',e.actionPlan],['EPI sugerido',e.suggestedPpe]];
- return `<section><h2>Ambiente ${i+1} · ${esc(e.name)}</h2><table>${rows.map(([k,v])=>`<tr><th>${k}</th><td>${esc(v||'—')}</td></tr>`).join('')}</table>${checklistSections.map(section=>inspectionReport(e,section)).join('')}<h3>Riscos</h3>${Object.entries(e.risks||{}).map(([k,entry])=>[k,normalizedRiskEntry(entry)]).map(([k,v])=>`<p>${esc(groupLabels[k] || k)}: ${(v.items||[]).map(item=>esc(item)+' — '+esc(v.exposures?.[item] || 'Exposição não informada')).join('<br>')} ${esc(v.note)}</p>`).join('')}<h3>Questionário</h3><table>${visitQuestions.map((q,j)=>`<tr><td>${esc(q)}</td><td>${esc(e.questionnaire?.[j]||'—')}</td></tr>`).join('')}</table><div class="photos">${(e.photos||[]).map(src=>`<img src="${esc(src)}">`).join('')}</div></section>`;
+ return `<section><h2>Ambiente ${i+1} · ${esc(e.name)}</h2><table>${rows.map(([k,v])=>`<tr><th>${k}</th><td>${esc(v||'—')}</td></tr>`).join('')}</table>${checklistSections.map(section=>inspectionReport(e,section)).join('')}<h3>Riscos</h3>${Object.entries(e.risks||{}).map(([k,entry])=>[k,normalizedRiskEntry(entry)]).map(([k,v])=>`<p>${esc(groupLabels[k] || k)}: ${(v.items||[]).map(item=>esc(item)+' — '+esc(v.exposures?.[item] || 'Exposição não informada')).join('<br>')} ${esc(v.note)}</p>`).join('')}<h3>Questionário</h3><table>${visitQuestions.map(([j,q])=>`<tr><td>${esc(q)}</td><td>${esc(e.questionnaire?.[j]||'—')}</td></tr>`).join('')}</table><div class="photos">${(e.photos||[]).map(src=>`<img src="${esc(src)}">`).join('')}</div></section>`;
  }).join('');const reportHtml=`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Relatório de visita - Conformare Check</title><style>@page{size:A4;margin:14mm}body{font:11px Arial,sans-serif;color:#222}h1{text-align:center;font-size:18px;margin:0 0 4px;color:#174536}h2{font-size:13px;background:#e9efeb;padding:7px;margin:14px 0 6px}h3{font-size:11px;margin:8px 0 5px}p{margin:4px 0}table{width:100%;border-collapse:collapse;margin:5px 0 10px}td,th{border:1px solid #777;padding:5px;text-align:left;vertical-align:top}th{background:#f1f3f2}.ppe-option{display:inline-block;max-width:100%;overflow-wrap:anywhere;margin-right:.5em}.ppe-answer{width:3em;text-align:center}.ppe-notes{white-space:pre-wrap;overflow-wrap:anywhere}tr{break-inside:avoid}.answer{width:65px;text-align:center;font-weight:bold}.meta{display:grid;grid-template-columns:1fr 1fr;gap:4px;border:1px solid #777;padding:8px}.field{border-bottom:1px solid #bbb;padding:4px}.field b{display:inline-block;min-width:125px}.signature{margin-top:35px;text-align:right}.signline{display:inline-block;border-top:1px solid #333;padding:5px 30px}.pagebreak{page-break-before:always}.small{font-size:10px}.photos img{width:110px;height:85px;object-fit:cover;margin:4px;border:1px solid #aaa}button{padding:8px 14px;background:#174536;color:#fff;border:0;border-radius:4px;margin:8px 0}@media print{button{display:none}}</style></head><body><img src="assets/logo-conformare-check.jpg" alt="Conformare Check" style="display:block;width:85px;max-width:40%;margin:0 auto 5px"><h1>Conformare Check — RELATÓRIO DE VISITA TÉCNICA</h1><p style="text-align:center">Inspecione. Identifique. Resolva. Evolua.</p><div class="meta"><div class="field"><b>DATA DA VISITA:</b> ${esc(x.date||'—')}</div><div class="field"><b>RESPONSÁVEL TÉCNICO:</b> ${esc(x.tech||'—')}</div><div class="field"><b>EMPRESA:</b> ${esc(x.company||'—')}</div><div class="field"><b>CNPJ:</b> ${esc(company.cnpj||'—')}</div><div class="field"><b>SETOR / UNIDADE:</b> ${esc(x.unit||'—')}</div><div class="field"><b>CONTATO:</b> ${esc(x.companyContact||'—')}</div><div class="field" style="grid-column:span 2"><b>OBJETIVO / OBSERVAÇÕES:</b> ${esc(x.objective||'—')}</div></div>${envs}<h2>CONCLUSÃO</h2><p>${esc(x.conclusion||'—')}</p><div class="signature"><p>${esc(x.companySigner||'Responsável pela empresa')}</p>${x.signature?`<img width="250" src="${esc(x.signature)}"><br>`:''}<div class="signline">Assinatura do responsável</div></div></body></html>`;
  const dialog=$('#reportPreview'), frame=document.createElement('iframe');
  frame.title='Relatório da inspeção';
