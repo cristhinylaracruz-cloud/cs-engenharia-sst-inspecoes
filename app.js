@@ -190,6 +190,7 @@ const ppeTitle='3. INSPEÇÃO DE EQUIPAMENTOS DE PROTEÇÃO INDIVIDUAL (EPIs)';
 const supplyQuestion='São fornecidos EPIs aos trabalhadores?';
 const ppeItems=['Capacete','Óculos','Protetor facial','Protetor auditivo','Respirador/máscara','Luvas','Calçado','Avental/vestimenta','Cinturão','Outros'];
 const ppeChecks=['EPIs adequados aos riscos identificados','Condições de conservação e higiene adequadas','CA válido, quando aplicável','Registro de entrega/controle disponível','Uso efetivo pelos trabalhadores','Orientação/treinamento para uso, guarda e conservação'];
+const supplyAnswers=['Sim','Não','Não se aplica'];
 const ppeAnswers=['Sim','Não','N/A'];
 function environmentPpe(e){
   return e.ppeInspection ?? {notes:e.ppe};
@@ -200,7 +201,7 @@ function ppeChoice(name,label,options,value){
 function renderPpe(e){
   const p=environmentPpe(e), observed=p.observed||[];
   $('#ppeInspection').innerHTML=`<h2>${ppeTitle}</h2>
-    ${ppeChoice('ppeSupply',supplyQuestion,['Sim','Não','Não se aplica'],p.supply==='N/A'?'Não se aplica':p.supply)}
+    ${ppeChoice('ppeSupply',supplyQuestion,supplyAnswers,p.supply==='N/A'?'Não se aplica':p.supply)}
     <fieldset><legend>EPIs observados</legend><div class="answer-options">${ppeItems.map(v=>`<label><input type="checkbox" data-ppe-item value="${v}" ${observed.includes(v)?'checked':''}> ${v}</label>`).join('')}</div>
     <label id="ppeOtherLabel" class="${observed.includes('Outros')?'':'hidden'}">Especifique outros EPIs<input id="ppeOther" value="${esc(p.other)}"></label></fieldset>
     <h3>Verificação</h3>${ppeChecks.map((q,i)=>ppeChoice('ppeCheck'+i,q,ppeAnswers,p.checks?.[q])).join('')}
@@ -217,14 +218,14 @@ function readPpe(){
 function ppeReport(e){
   const p=environmentPpe(e), observed=p.observed||[];
   const mark=checked=>checked?'[X]':'[ ]';
-  const supply=p.supply==='Não se aplica'?'N/A':p.supply;
+  const supply=p.supply==='N/A'?'Não se aplica':p.supply;
   const equipment=ppeItems.map(item=>{
     const selected=observed.includes(item);
     const detail=item==='Outros' && selected && p.other?' — '+esc(p.other):'';
     return `<span class="ppe-option">${mark(selected)} ${item}${detail}</span>`;
   }).join(' ');
   return `<h3>${ppeTitle}</h3>
-    <p><b>${supplyQuestion}</b> ${ppeAnswers.map(v=>`<span class="ppe-option">${mark(supply===v)} ${v}</span>`).join(' ')}</p>
+    <p><b>${supplyQuestion}</b> ${supplyAnswers.map(v=>`<span class="ppe-option">${mark(supply===v)} ${v}</span>`).join(' ')}</p>
     <p><b>EPIs observados</b> ${equipment}</p>
     <table><thead><tr><th>Verificação</th>${ppeAnswers.map(v=>`<th class="ppe-answer">${v}</th>`).join('')}</tr></thead>
     <tbody>${ppeChecks.map(q=>`<tr><th scope="row">${q}</th>${ppeAnswers.map(v=>`<td class="ppe-answer">${mark(p.checks?.[q]===v)}</td>`).join('')}</tr>`).join('')}</tbody></table>
