@@ -190,17 +190,21 @@ const ppeTitle='3. INSPEÇÃO DE EQUIPAMENTOS DE PROTEÇÃO INDIVIDUAL (EPIs)';
 const supplyQuestion='São fornecidos EPIs aos trabalhadores?';
 const ppeItems=['Capacete','Óculos','Protetor facial','Protetor auditivo','Respirador/máscara','Luvas','Calçado','Avental/vestimenta','Cinturão','Outros'];
 const ppeChecks=['EPIs adequados aos riscos identificados','Condições de conservação e higiene adequadas','CA válido, quando aplicável','Registro de entrega/controle disponível','Uso efetivo pelos trabalhadores','Orientação/treinamento para uso, guarda e conservação'];
+const ppeAnswers=['Sim','Não','N/A'];
+function environmentPpe(e){
+  return e.ppeInspection ?? {notes:e.ppe};
+}
 function ppeChoice(name,label,options,value){
   return `<div class="question-row" role="group" aria-label="${label}"><span>${label}</span><div class="answer-options">${options.map(v=>`<label><input type="radio" name="${name}" value="${v}" ${value===v?'checked':''}> ${v}</label>`).join('')}</div></div>`;
 }
 function renderPpe(e){
-  const p=e.ppeInspection||{}, observed=p.observed||[];
+  const p=environmentPpe(e), observed=p.observed||[];
   $('#ppeInspection').innerHTML=`<h2>${ppeTitle}</h2>
-    ${ppeChoice('ppeSupply',supplyQuestion,['Sim','Não','Não se aplica'],p.supply)}
+    ${ppeChoice('ppeSupply',supplyQuestion,['Sim','Não','Não se aplica'],p.supply==='N/A'?'Não se aplica':p.supply)}
     <fieldset><legend>EPIs observados</legend><div class="answer-options">${ppeItems.map(v=>`<label><input type="checkbox" data-ppe-item value="${v}" ${observed.includes(v)?'checked':''}> ${v}</label>`).join('')}</div>
     <label id="ppeOtherLabel" class="${observed.includes('Outros')?'':'hidden'}">Especifique outros EPIs<input id="ppeOther" value="${esc(p.other)}"></label></fieldset>
-    <h3>Verificação</h3>${ppeChecks.map((q,i)=>ppeChoice('ppeCheck'+i,q,['Sim','Não','N/A'],p.checks?.[q])).join('')}
-    <label class="block-label">Observações<textarea id="ppeNotes" rows="2">${esc(p.notes ?? e.ppe)}</textarea></label>`;
+    <h3>Verificação</h3>${ppeChecks.map((q,i)=>ppeChoice('ppeCheck'+i,q,ppeAnswers,p.checks?.[q])).join('')}
+    <label class="block-label">Observações<textarea id="ppeNotes" rows="2">${esc(p.notes)}</textarea></label>`;
   const other=$('[data-ppe-item][value="Outros"]');
   other.onchange=()=>$('#ppeOtherLabel').classList.toggle('hidden',!other.checked);
 }
@@ -211,9 +215,20 @@ function readPpe(){
     checks:Object.fromEntries(ppeChecks.map((q,i)=>[q,answer('ppeCheck'+i)])),notes:$('#ppeNotes').value};
 }
 function ppeReport(e){
-  const p=e.ppeInspection||{}, items=(p.observed||[]).map(v=>v==='Outros' && p.other?'Outros: '+p.other:v);
-  const rows=[[supplyQuestion,p.supply],['EPIs observados',items.join(', ')],...ppeChecks.map(q=>[q,p.checks?.[q]]),['Observações',p.notes ?? e.ppe]];
-  return `<h3>${ppeTitle}</h3><table>${rows.map(([q,v])=>`<tr><th>${q}</th><td style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(v||'—')}</td></tr>`).join('')}</table>`;
+  const p=environmentPpe(e), observed=p.observed||[];
+  const mark=checked=>checked?'[X]':'[ ]';
+  const supply=p.supply==='Não se aplica'?'N/A':p.supply;
+  const equipment=ppeItems.map(item=>{
+    const selected=observed.includes(item);
+    const detail=item==='Outros' && selected && p.other?' — '+esc(p.other):'';
+    return `<span class="ppe-option">${mark(selected)} ${item}${detail}</span>`;
+  }).join(' ');
+  return `<h3>${ppeTitle}</h3>
+    <p><b>${supplyQuestion}</b> ${ppeAnswers.map(v=>`<span class="ppe-option">${mark(supply===v)} ${v}</span>`).join(' ')}</p>
+    <p><b>EPIs observados</b> ${equipment}</p>
+    <table><thead><tr><th>Verificação</th>${ppeAnswers.map(v=>`<th class="ppe-answer">${v}</th>`).join('')}</tr></thead>
+    <tbody>${ppeChecks.map(q=>`<tr><th scope="row">${q}</th>${ppeAnswers.map(v=>`<td class="ppe-answer">${mark(p.checks?.[q]===v)}</td>`).join('')}</tr>`).join('')}</tbody></table>
+    <p class="ppe-notes"><b>Observações</b> ${esc(p.notes||'—')}</p>`;
 }
 const fields=['company','date','unit','companyContact','objective','count','workers','activities','training','riskNotes','actionPlan','suggestedPpe','evaluator','companySigner','conclusion'];
 const ids=['fCompany','fDate','fUnit','fCompanyContact','fObjective','fCount','fWorkers','fActivities','fTraining','fRiskNotes','fActionPlan','fSuggestedPpe','fEvaluator','fCompanySigner','fConclusion'];
@@ -261,7 +276,7 @@ function printReport(id){let x=visibleInspections().find(i=>i.id===id);if(!x)ret
  const e=!x.envVersion && i===0?{...x,...item}:item;
  const rows=[['Construção',e.construction],['Piso',e.floor],['Iluminação',e.light],['Ventilação',e.vent],['Ruído (dB)',e.noise],['Máquinas',e.machines],...safetyReportRows(e),['Descrição do Ambiente',e.description],['Descrição das atividades do ambiente',e.environmentActivities ?? e.activities],['Atividades dos colaboradores',e.activities],['Quantidade',e.count],['Colaboradores',e.workers],['Treinamentos',e.training],['Observações',e.notes],['Observações dos riscos',e.riskNotes],['Plano de ação',e.actionPlan],['EPI sugerido',e.suggestedPpe]];
  return `<section><h2>Ambiente ${i+1} · ${esc(e.name)}</h2><table>${rows.map(([k,v])=>`<tr><th>${k}</th><td>${esc(v||'—')}</td></tr>`).join('')}</table>${ppeReport(e)}<h3>Riscos</h3>${Object.entries(e.risks||{}).map(([k,entry])=>[k,normalizedRiskEntry(entry)]).map(([k,v])=>`<p>${esc(groupLabels[k] || k)}: ${(v.items||[]).map(item=>esc(item)+' — '+esc(v.exposures?.[item] || 'Exposição não informada')).join('<br>')} ${esc(v.note)}</p>`).join('')}<h3>Questionário</h3><table>${visitQuestions.map((q,j)=>`<tr><td>${esc(q)}</td><td>${esc(e.questionnaire?.[j]||'—')}</td></tr>`).join('')}</table><div class="photos">${(e.photos||[]).map(src=>`<img src="${esc(src)}">`).join('')}</div></section>`;
- }).join('');const reportHtml=`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Relatório de visita - Conformare Check</title><style>@page{size:A4;margin:14mm}body{font:11px Arial,sans-serif;color:#222}h1{text-align:center;font-size:18px;margin:0 0 4px;color:#174536}h2{font-size:13px;background:#e9efeb;padding:7px;margin:14px 0 6px}h3{font-size:11px;margin:8px 0 5px}p{margin:4px 0}table{width:100%;border-collapse:collapse;margin:5px 0 10px}td,th{border:1px solid #777;padding:5px;text-align:left;vertical-align:top}th{background:#f1f3f2}.answer{width:65px;text-align:center;font-weight:bold}.meta{display:grid;grid-template-columns:1fr 1fr;gap:4px;border:1px solid #777;padding:8px}.field{border-bottom:1px solid #bbb;padding:4px}.field b{display:inline-block;min-width:125px}.signature{margin-top:35px;text-align:right}.signline{display:inline-block;border-top:1px solid #333;padding:5px 30px}.pagebreak{page-break-before:always}.small{font-size:10px}.photos img{width:110px;height:85px;object-fit:cover;margin:4px;border:1px solid #aaa}button{padding:8px 14px;background:#174536;color:#fff;border:0;border-radius:4px;margin:8px 0}@media print{button{display:none}}</style></head><body><img src="assets/logo-conformare-check.jpg" alt="Conformare Check" style="display:block;width:85px;max-width:40%;margin:0 auto 5px"><h1>Conformare Check — RELATÓRIO DE VISITA TÉCNICA</h1><p style="text-align:center">Inspecione. Identifique. Resolva. Evolua.</p><div class="meta"><div class="field"><b>DATA DA VISITA:</b> ${esc(x.date||'—')}</div><div class="field"><b>RESPONSÁVEL TÉCNICO:</b> ${esc(x.tech||'—')}</div><div class="field"><b>EMPRESA:</b> ${esc(x.company||'—')}</div><div class="field"><b>CNPJ:</b> ${esc(company.cnpj||'—')}</div><div class="field"><b>SETOR / UNIDADE:</b> ${esc(x.unit||'—')}</div><div class="field"><b>CONTATO:</b> ${esc(x.companyContact||'—')}</div><div class="field" style="grid-column:span 2"><b>OBJETIVO / OBSERVAÇÕES:</b> ${esc(x.objective||'—')}</div></div>${envs}<h2>CONCLUSÃO</h2><p>${esc(x.conclusion||'—')}</p><div class="signature"><p>${esc(x.companySigner||'Responsável pela empresa')}</p>${x.signature?`<img width="250" src="${esc(x.signature)}"><br>`:''}<div class="signline">Assinatura do responsável</div></div></body></html>`;
+ }).join('');const reportHtml=`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Relatório de visita - Conformare Check</title><style>@page{size:A4;margin:14mm}body{font:11px Arial,sans-serif;color:#222}h1{text-align:center;font-size:18px;margin:0 0 4px;color:#174536}h2{font-size:13px;background:#e9efeb;padding:7px;margin:14px 0 6px}h3{font-size:11px;margin:8px 0 5px}p{margin:4px 0}table{width:100%;border-collapse:collapse;margin:5px 0 10px}td,th{border:1px solid #777;padding:5px;text-align:left;vertical-align:top}th{background:#f1f3f2}.ppe-option{display:inline-block;max-width:100%;overflow-wrap:anywhere;margin-right:.5em}.ppe-answer{width:3em;text-align:center}.ppe-notes{white-space:pre-wrap;overflow-wrap:anywhere}tr{break-inside:avoid}.answer{width:65px;text-align:center;font-weight:bold}.meta{display:grid;grid-template-columns:1fr 1fr;gap:4px;border:1px solid #777;padding:8px}.field{border-bottom:1px solid #bbb;padding:4px}.field b{display:inline-block;min-width:125px}.signature{margin-top:35px;text-align:right}.signline{display:inline-block;border-top:1px solid #333;padding:5px 30px}.pagebreak{page-break-before:always}.small{font-size:10px}.photos img{width:110px;height:85px;object-fit:cover;margin:4px;border:1px solid #aaa}button{padding:8px 14px;background:#174536;color:#fff;border:0;border-radius:4px;margin:8px 0}@media print{button{display:none}}</style></head><body><img src="assets/logo-conformare-check.jpg" alt="Conformare Check" style="display:block;width:85px;max-width:40%;margin:0 auto 5px"><h1>Conformare Check — RELATÓRIO DE VISITA TÉCNICA</h1><p style="text-align:center">Inspecione. Identifique. Resolva. Evolua.</p><div class="meta"><div class="field"><b>DATA DA VISITA:</b> ${esc(x.date||'—')}</div><div class="field"><b>RESPONSÁVEL TÉCNICO:</b> ${esc(x.tech||'—')}</div><div class="field"><b>EMPRESA:</b> ${esc(x.company||'—')}</div><div class="field"><b>CNPJ:</b> ${esc(company.cnpj||'—')}</div><div class="field"><b>SETOR / UNIDADE:</b> ${esc(x.unit||'—')}</div><div class="field"><b>CONTATO:</b> ${esc(x.companyContact||'—')}</div><div class="field" style="grid-column:span 2"><b>OBJETIVO / OBSERVAÇÕES:</b> ${esc(x.objective||'—')}</div></div>${envs}<h2>CONCLUSÃO</h2><p>${esc(x.conclusion||'—')}</p><div class="signature"><p>${esc(x.companySigner||'Responsável pela empresa')}</p>${x.signature?`<img width="250" src="${esc(x.signature)}"><br>`:''}<div class="signline">Assinatura do responsável</div></div></body></html>`;
  const dialog=$('#reportPreview'), frame=document.createElement('iframe');
  frame.title='Relatório da inspeção';
  $('#reportPrint').disabled=true;
