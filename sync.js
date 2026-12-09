@@ -1,7 +1,7 @@
 const accounts = {Gabriel:'master', Marcia:'tech', Jhon:'tech'};
 const cloud = { ...window.CS_SUPABASE };
 if (cloud.publishableKey?.startsWith('[')) cloud.publishableKey = '';
-let syncing = false, syncTimer;
+let syncing = false, syncAgain = false, syncTimer;
 function statusText(message) { $('#connection').textContent = message; }
 async function rpc(name, body) {
   const response = await fetch(cloud.url + '/rest/v1/rpc/cs_' + name, {
@@ -49,39 +49,36 @@ function visibleInspections() {
   return state.inspections.filter(row=>state.tech?.role==='master' || String(row.tech).toLowerCase()===state.tech?.name.toLowerCase());
 }
 async function synchronize() {
-  if (!state.tech || syncing) return;
+  if (!state.tech) return;
+  if (syncing) { syncAgain=true; return; }
   if (!cloud.publishableKey || !navigator.onLine || !state.tech.token) {
     statusText(!cloud.publishableKey?'Modo local · chave pendente':!navigator.onLine?'Offline · dados locais':'Entre novamente para sincronizar'); return;
   }
   syncing=true;
   try {
     statusText('Sincronizando…');
-    for (const table of ['companies','inspections']) {
-      for (const [id,version] of Object.entries(state.pending[table] || {})) {
-        const row=state[table].find(item=>item.id===id);
-        if (!row || (table==='inspections' && !visibleInspections().includes(row))) continue;
-        await rpc('save',{ticket:state.tech.token,kind:table,record_data:row});
-        if (state.pending[table][id]===version) delete state.pending[table][id];
-        persist();
-      }
-    }
-    let deleteError;
-    for(const [id,actor] of Object.entries(state.pending.deletions || {})){
+    const sentDeletes=[];
+    for(const [id,entry] of Object.entries(state.pending.deletions || {})){
+      const actor=typeof entry==='string'?entry:entry.actor;
       if(actor!==state.tech.name && state.tech.role!=='master')continue;
-      try{
-        await rpc('delete_inspection',{ticket:state.tech.token,inspection_id:id});
-        delete state.pending.deletions[id];
-        persist();
-      }catch(error){deleteError=error;break}
+      const args={ticket:state.tech.token,inspection_id:id,inspection_owner:entry.owner || actor};
+      if(await rpc('delete_inspection',args)!==true)throw new Error('Exclusão sem confirmação do servidor.');
+      sentDeletes.push(id);
     }
     const data=await rpc('read',{ticket:state.tech.token});
+    if(!Array.isArray(data.deleted_inspections))throw new Error('Atualize o SQL de sincronização no Supabase.');
+    const deleted=new Set(data.deleted_inspections);
+    for(const id of sentDeletes){
+      if(!deleted.has(id))throw new Error('Exclusão pendente de confirmação na leitura.');
+      delete state.pending.deletions[id];
+    }
     for (const table of ['companies','inspections']) {
       const merged=new Map(state[table].map(row=>[row.id,row]));
       for (const row of data[table]) {
         if(table==='inspections' && Object.hasOwn(state.pending.deletions || {},row.id))continue;
         if(!state.pending[table]?.[row.id])merged.set(row.id,row);
       }
-      if(table==='inspections')for(const id of data.deleted_inspections || []){
+      if(table==='inspections')for(const id of deleted){
         merged.delete(id);
         if(state.pending.inspections)delete state.pending.inspections[id];
         if(current?.id===id){
@@ -92,10 +89,22 @@ async function synchronize() {
       state[table]=Array.from(merged.values());
     }
     persist(); renderDashboard(); renderCompanies(); renderInspections();
-    if(deleteError)throw deleteError;
+
+    for (const table of ['companies','inspections']) {
+      for (const [id,version] of Object.entries(state.pending[table] || {})) {
+        const row=state[table].find(item=>item.id===id);
+        if (!row || (table==='inspections' && !visibleInspections().includes(row))) continue;
+        await rpc('save',{ticket:state.tech.token,kind:table,record_data:row});
+        if (state.pending[table][id]===version) delete state.pending[table][id];
+        persist();
+      }
+    }
     statusText('Sincronizado · '+new Date().toLocaleTimeString('pt-BR'));
   } catch(error) { statusText('Sincronização pendente · '+error.message); }
-  finally { syncing=false; }
+  finally {
+    syncing=false;
+    if(syncAgain){syncAgain=false;clearTimeout(syncTimer);syncTimer=setTimeout(synchronize,0);}
+  }
 }
 async function changePassword() {
   const pass=$('#newPin').value;

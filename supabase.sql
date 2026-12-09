@@ -105,21 +105,25 @@ begin
   return true;
 end $$;
 
-create or replace function public.cs_delete_inspection(ticket text, inspection_id text)
+drop function if exists public.cs_delete_inspection(text,text);
+create or replace function public.cs_delete_inspection(ticket text, inspection_id text, inspection_owner text default null)
 returns boolean language plpgsql security definer set search_path='' as $$
 declare u public.team_users:=cs_private.who(ticket); owner_name text;
 begin
   perform pg_advisory_xact_lock(hashtextextended(inspection_id,0));
   select i.tech into owner_name from public.inspections i where i.id=inspection_id for update;
-  if not found then return true; end if;
+  if not found then
+    select d.tech into owner_name from cs_private.deleted_inspections d where d.id=inspection_id;
+    if not found then owner_name:=coalesce(nullif(inspection_owner,''),u.username); end if;
+  end if;
   if u.role<>'master' and lower(owner_name) is distinct from lower(u.username) then raise insufficient_privilege; end if;
   insert into cs_private.deleted_inspections(id,tech) values(inspection_id,owner_name) on conflict(id) do nothing;
   delete from public.inspections where id=inspection_id;
   return true;
 end $$;
 
-revoke all on function public.cs_delete_inspection(text,text) from public;
-grant execute on function public.cs_delete_inspection(text,text) to anon;
+revoke all on function public.cs_delete_inspection(text,text,text) from public;
+grant execute on function public.cs_delete_inspection(text,text,text) to anon;
 
 create or replace function public.cs_password(ticket text, pass text)
 returns boolean language plpgsql security definer set search_path='' as $$

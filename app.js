@@ -67,9 +67,10 @@ function deleteInspection(id){
   const previousRows=state.inspections, previousPending=state.pending;
   state.inspections=previousRows.filter(item=>item.id!==id);
   state.pending={...previousPending,inspections:{...previousPending.inspections},
-    deletions:{...previousPending.deletions,[id]:state.tech.name}};
+    deletions:{...previousPending.deletions,[id]:{actor:state.tech.name,owner:row.tech}}};
   delete state.pending.inspections[id];
   try{persist()}catch{state.inspections=previousRows;state.pending=previousPending;return}
+  if(current?.id===id){clearTimeout(saveTimer);saveTimer=null;current=null;showPage('inspections')}
   renderInspections();renderDashboard();
   toast('Inspeção excluída neste dispositivo');
   synchronize();
