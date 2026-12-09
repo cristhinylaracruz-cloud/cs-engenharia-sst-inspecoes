@@ -84,6 +84,7 @@ end $$;
 create or replace function public.cs_save(ticket text, kind text, record_data jsonb)
 returns boolean language plpgsql security definer set search_path='' as $$
 declare u public.team_users:=cs_private.who(ticket); rid text:=record_data->>'id';
+  previous jsonb; removed jsonb; remaining jsonb;
 begin
   if nullif(btrim(rid),'') is null then raise exception 'ID em falta'; end if;
   if kind='companies' then
@@ -93,6 +94,16 @@ begin
   elsif kind='inspections' and (u.role='master' or lower(record_data->>'tech')=lower(u.username)) then
     perform pg_advisory_xact_lock(hashtextextended(rid,0));
     if exists(select 1 from cs_private.deleted_inspections where id=rid) then return true; end if;
+    select payload into previous from public.inspections where id=rid;
+    select jsonb_agg(distinct value) into removed from jsonb_array_elements(
+      coalesce(previous->'deletedEnvironmentIds','[]') || coalesce(record_data->'deletedEnvironmentIds','[]'));
+    if removed is not null then
+      select jsonb_agg(env order by pos) into remaining
+        from jsonb_array_elements(record_data->'environments') with ordinality as entries(env,pos)
+        where not (removed ? coalesce(env->>'id','legacy-' || (pos-1)::text));
+      if remaining is null then raise exception 'A inspeção deve manter pelo menos um ambiente'; end if;
+      record_data:=record_data || jsonb_build_object('environments',remaining,'deletedEnvironmentIds',removed);
+    end if;
     insert into public.inspections as i(id,company,date,unit,tech,status,payload,updated_at)
     values(rid,record_data->>'company',record_data->>'date',record_data->>'unit',
            record_data->>'tech',record_data->>'status',record_data,now())

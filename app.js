@@ -66,7 +66,7 @@ function renderCompanies(){$('#companyList').innerHTML=state.companies.map(c=>`<
 $('#companyForm').onsubmit=e=>{e.preventDefault();const row={id:crypto.randomUUID(),name:$('#companyName').value.trim(),cnpj:$('#companyCnpj').value,address:$('#companyAddress').value};state.companies.push(row);mark('companies',row);e.target.reset();renderCompanies();toast('Empresa salva neste dispositivo')};
 function renderQuestionnaire(saved={}){$('#visitQuestionnaire').innerHTML=visitQuestions.map(([i,q],position)=>`<div class="question-row"><span>${position+1}. ${esc(q)}</span><div class="answer-options"><label><input type="radio" name="question_${i}" value="Sim" ${(saved[i]==='Sim')?'checked':''}> Sim</label><label><input type="radio" name="question_${i}" value="Não" ${(saved[i]==='Não')?'checked':''}> Não</label><label><input type="radio" name="question_${i}" value="N/A" ${(saved[i]==='N/A')?'checked':''}> N/A</label></div></div>`).join('')}
 function readQuestionnaire(){let a={};visitQuestions.forEach(([i])=>{let v=$(`[name=\"question_${i}\"]:checked`);if(v)a[i]=v.value});return a}
-function newInspection(){clearTimeout(saveTimer);envIndex=0;current={id:crypto.randomUUID(),status:'Rascunho',tech:state.tech.name,created:new Date().toISOString(),environments:[{}],risks:{}};photos=[];signatureData='';$('#inspectionForm').reset();$('#fDate').value=new Date().toISOString().slice(0,10);$('#fEvaluator').value=state.tech.name;renderCompanies();renderEnvironments();renderQuestionnaire();renderRiskGroups();showPage('editor');step=0;loadEnvironment();showStep();autoSave()}
+function newInspection(){clearTimeout(saveTimer);envIndex=0;current={id:crypto.randomUUID(),status:'Rascunho',tech:state.tech.name,created:new Date().toISOString(),environments:[{id:crypto.randomUUID()}],risks:{}};photos=[];signatureData='';$('#inspectionForm').reset();$('#fDate').value=new Date().toISOString().slice(0,10);$('#fEvaluator').value=state.tech.name;renderCompanies();renderEnvironments();renderQuestionnaire();renderRiskGroups();showPage('editor');step=0;loadEnvironment();showStep();autoSave()}
 function editInspection(id){clearTimeout(saveTimer);envIndex=0;current=structuredClone(visibleInspections().find(x=>x.id===id));if(!current)return;photos=current.photos||[];signatureData=current.signature||'';fillForm(current);renderEnvironments(current.environments);renderQuestionnaire(current.questionnaire||{});renderRiskGroups(current.risks);showPage('editor');step=0;loadEnvironment();showStep()}
 $('#newInspection2').onclick=newInspection;
 function choiceRow(attribute,group,item,name,checked,value,choices){
@@ -82,13 +82,27 @@ function selectedStatus(input){
 function renderEnvironments(items=current?.environments||[{}]){$('#environments').innerHTML=items.map((e,i)=>`<div class="environment"><h3>Ambiente ${i+1}</h3><div class="form-grid"><label>Nome do ambiente<input data-env="name" value="${esc(e.name||'')}" placeholder="Ex.: Produção / Lavagem"></label><label>Tipo de construção<select data-env="construction"><option value="">Selecione</option>${['Alvenaria','Pré-moldado','Madeira','Drywall','Estrutura metálica','Gesso','PVC','Outro'].map(v=>`<option ${e.construction===v?'selected':''}>${v}</option>`).join('')}</select></label><label>Iluminação<select data-env="light"><option value="">Selecione</option>${['Natural','Natural aberto','Fluorescente','LED','Econômica','Outra'].map(v=>`<option ${e.light===v?'selected':''}>${v}</option>`).join('')}</select></label><label>Ventilação<select data-env="vent"><option value="">Selecione</option>${['Natural','Ar-condicionado','Exaustor / insuflador','Ventilador','Climatizador','Outra'].map(v=>`<option ${e.vent===v?'selected':''}>${v}</option>`).join('')}</select></label><label>Piso<input data-env="floor" value="${esc(e.floor||'')}" placeholder="Ex.: cerâmica, concreto"></label><label>Ruído (dB)<input data-env="noise" type="number" step="0.1" value="${esc(e.noise||'')}"></label><label class="span2">Descrição do Ambiente<textarea data-env="description" rows="2">${esc(e.description)}</textarea></label><label class="span2">Descrição das atividades do ambiente<textarea data-env="environmentActivities" rows="2">${esc(e.environmentActivities ?? e.activities)}</textarea></label><label class="span2">Máquinas e equipamentos<textarea data-env="machines" rows="2">${esc(e.machines||'')}</textarea></label><label class="span2">Observações<textarea data-env="notes" rows="2">${esc(e.notes||'')}</textarea></label></div></div>`).join('')}
 $('#addEnvironment').onclick=()=>{
   autoSave();
-  envIndex=current.environments.push({})-1;
+  envIndex=current.environments.push({id:crypto.randomUUID()})-1;
   step=1;
   renderEnvironments();
   loadEnvironment();
   showStep();
   autoSave();
   $('.environment:not(.hidden) [data-env="name"]').focus();
+};
+$('#deleteEnvironment').onclick=()=>{
+  if(!current || current.environments.length<=1)return;
+  const draft=collect();
+  const removed=draft.environments[envIndex];
+  if(!confirm(`Excluir o ambiente ${envIndex+1} “${removed.name || 'Sem nome'}” e seus dados desta inspeção?`))return;
+  Object.assign(current,draft);
+  current.deletedEnvironmentIds=[...new Set([...(current.deletedEnvironmentIds||[]),removed.id])];
+  current.environments.splice(envIndex,1);
+  envIndex=Math.min(envIndex,current.environments.length-1);
+  renderEnvironments();
+  loadEnvironment();
+  autoSave();
+  $('#envSelect').focus();
 };
 let envIndex=0;function readEnvironments(){return $$('.environment').map((el,index)=>{let o={...current.environments[index]};el.querySelectorAll('[data-env]').forEach(i=>o[i.dataset.env]=i.value);
   return o})}
@@ -174,7 +188,7 @@ function inspectionValues(e,section){
 function ppeChoice(name,label,options,value){
   return `<div class="question-row" role="group" aria-label="${label}"><span>${label}</span><div class="answer-options">${options.map(v=>`<label><input type="radio" name="${name}" value="${v}" ${value===v?'checked':''}> ${v}</label>`).join('')}</div></div>`;
 }
-function renderInspections(e){
+function renderEnvironmentChecklists(e){
   $('#inspectionSections').innerHTML=checklistSections.map(section=>{
     const {key,title,question,label,items,checks}=section;
     const p=inspectionValues(e,section), observed=p.observed||[];
@@ -220,15 +234,16 @@ const fields=['company','date','unit','companyContact','objective','count','work
 const ids=['fCompany','fDate','fUnit','fCompanyContact','fObjective','fCount','fWorkers','fActivities','fTraining','fRiskNotes','fActionPlan','fSuggestedPpe','fEvaluator','fCompanySigner','fConclusion'];
 const envFields=['count','workers','activities','training','riskNotes','actionPlan','suggestedPpe'];
 function loadEnvironment(){
-  current.environments ||= [{}];if(!current.environments.length)current.environments.push({});const e=current.environments[envIndex];
+  current.environments ||= [{}];if(!current.environments.length)current.environments.push({id:crypto.randomUUID()});current.environments.forEach((item,i)=>item.id ||= "legacy-"+i);const e=current.environments[envIndex];
   if(!current.envVersion && envIndex===0){
     for(const key of [...envFields,'ppe','questionnaire','risks','photos']) if(current[key]!==undefined)e[key]=current[key];
     current.envVersion=1;
   }
   for(const key of envFields) $('#'+ids[fields.indexOf(key)]).value=e[key]??'';
-  renderInspections(e);renderQuestionnaire(e.questionnaire);renderRiskGroups(e.risks);photos=e.photos||[];renderPhotoPreview();
+  renderEnvironmentChecklists(e);renderQuestionnaire(e.questionnaire);renderRiskGroups(e.risks);photos=e.photos||[];renderPhotoPreview();
   $('#envSelect').innerHTML=current.environments.map((item,i)=>`<option value="${i}">${i+1}. ${esc(item.name||'Ambiente')}</option>`).join('');
   $('#envSelect').value=envIndex;
+  $('#deleteEnvironment').disabled=current.environments.length<=1;
   $$('.environment').forEach((el,i)=>el.classList.toggle('hidden',i!==envIndex));
 }
 $('#envSelect').onchange=()=>{const next=Number($('#envSelect').value);autoSave();envIndex=next;loadEnvironment()};

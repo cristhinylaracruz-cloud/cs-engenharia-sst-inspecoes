@@ -76,7 +76,30 @@ async function synchronize() {
       const merged=new Map(state[table].map(row=>[row.id,row]));
       for (const row of data[table]) {
         if(table==='inspections' && Object.hasOwn(state.pending.deletions || {},row.id))continue;
+        const refreshEditor=table==='inspections' && current?.id===row.id &&
+          current.environments?.some((env,i)=>row.deletedEnvironmentIds?.includes(env.id || 'legacy-'+i));
+        let selectedId;
+        if(refreshEditor){
+          selectedId=current.environments[envIndex]?.id;
+          if(saveTimer){autoSave();merged.set(row.id,current);}
+        }
+        if(table==='inspections' && state.pending.inspections?.[row.id]){
+          const local=merged.get(row.id);
+          if(local && row.deletedEnvironmentIds?.length){
+            const deletedIds=new Set([...row.deletedEnvironmentIds,...(local.deletedEnvironmentIds||[])]);
+            const remaining=(local.environments||[]).filter((env,i)=>!deletedIds.has(env.id || 'legacy-'+i));
+            if(!remaining.length)throw new Error('Exclusões simultâneas deixariam a inspeção sem ambientes. Rascunho preservado.');
+            local.deletedEnvironmentIds=[...deletedIds];
+            local.environments=remaining;
+          }
+        }
         if(!state.pending[table]?.[row.id])merged.set(row.id,row);
+        if(refreshEditor){
+          current=structuredClone(merged.get(row.id));
+          envIndex=Math.max(0,current.environments.findIndex(env=>env.id===selectedId));
+          fillForm(current);renderEnvironments();loadEnvironment();
+          toast('Os ambientes foram atualizados após uma exclusão em outro dispositivo.');
+        }
       }
       if(table==='inspections')for(const id of deleted){
         merged.delete(id);
