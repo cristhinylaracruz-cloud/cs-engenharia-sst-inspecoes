@@ -64,7 +64,7 @@ function deleteInspection(id){
 function renderInspections(){$('#inspectionList').innerHTML=visibleInspections().length?'<div class="list-stack">'+visibleInspections().slice().reverse().map(row=>itemHTML(row,true)).join('')+'</div>':'<div class="empty">Nenhuma inspeção cadastrada.</div>'}
 function renderCompanies(){$('#companyList').innerHTML=state.companies.map(c=>`<div class="list-item"><div><b>${esc(c.name)}</b><small>${esc(c.cnpj||'CNPJ não informado')} · ${esc(c.address||'')}</small></div></div>`).join('');let sel=$('#fCompany');let v=sel.value;sel.innerHTML='<option value="">Selecione ou cadastre uma empresa</option>'+state.companies.map(c=>`<option>${esc(c.name)}</option>`).join('');sel.value=v}
 $('#companyForm').onsubmit=e=>{e.preventDefault();const row={id:crypto.randomUUID(),name:$('#companyName').value.trim(),cnpj:$('#companyCnpj').value,address:$('#companyAddress').value};state.companies.push(row);mark('companies',row);e.target.reset();renderCompanies();toast('Empresa salva neste dispositivo')};
-function renderQuestionnaire(saved={}){$('#visitQuestionnaire').innerHTML=visitQuestions.map(([i,q],position)=>`<div class="question-row"><span>${position+1}. ${esc(q)}</span><div class="answer-options"><label><input type="radio" name="question_${i}" value="Sim" ${(saved[i]==='Sim')?'checked':''}> Sim</label><label><input type="radio" name="question_${i}" value="Não" ${(saved[i]==='Não')?'checked':''}> Não</label><label><input type="radio" name="question_${i}" value="N/A" ${(saved[i]==='N/A')?'checked':''}> N/A</label></div></div>`).join('')}
+function renderQuestionnaire(saved={}){$('#visitQuestionnaire').innerHTML=visitQuestions.map(([i,q])=>`<div class="question-row"><span>${i+1}. ${esc(q)}</span><div class="answer-options"><label><input type="radio" name="question_${i}" value="Sim" ${(saved[i]==='Sim')?'checked':''}> Sim</label><label><input type="radio" name="question_${i}" value="Não" ${(saved[i]==='Não')?'checked':''}> Não</label><label><input type="radio" name="question_${i}" value="N/A" ${(saved[i]==='N/A')?'checked':''}> N/A</label></div></div>`).join('')}
 function readQuestionnaire(){let a={};visitQuestions.forEach(([i])=>{let v=$(`[name=\"question_${i}\"]:checked`);if(v)a[i]=v.value});return a}
 function newInspection(){clearTimeout(saveTimer);envIndex=0;current={id:crypto.randomUUID(),status:'Rascunho',tech:state.tech.name,created:new Date().toISOString(),environments:[{id:crypto.randomUUID()}],risks:{}};photos=[];signatureData='';$('#inspectionForm').reset();$('#fDate').value=new Date().toISOString().slice(0,10);$('#fEvaluator').value=state.tech.name;renderCompanies();renderEnvironments();renderQuestionnaire();renderRiskGroups();showPage('editor');step=0;loadEnvironment();showStep();autoSave()}
 function editInspection(id){clearTimeout(saveTimer);envIndex=0;current=structuredClone(visibleInspections().find(x=>x.id===id));if(!current)return;photos=current.photos||[];signatureData=current.signature||'';fillForm(current);renderEnvironments(current.environments);renderQuestionnaire(current.questionnaire||{});renderRiskGroups(current.risks);showPage('editor');step=0;loadEnvironment();showStep()}
@@ -107,8 +107,8 @@ $('#deleteEnvironment').onclick=()=>{
 let envIndex=0;function readEnvironments(){return $$('.environment').map((el,index)=>{let o={...current.environments[index]};el.querySelectorAll('[data-env]').forEach(i=>o[i.dataset.env]=i.value);
   return o})}
 const groupLabels={
-  'Físicos':'Risco físico','Químicos':'Risco Químico','Biológicos':'Risco Biológicos',
-  'Ergonômicos':'Riscos Ergonômicos','Acidentes':'Risco de Acidentes'
+  'Físicos':'Risco físico','Químicos':'Risco Químico','Biológicos':'Risco Biológico',
+  'Ergonômicos':'Riscos Ergonômicos','Acidentes':'Riscos de Acidentes'
 };
 const legacyRiskLabels=new Map([
   ['limpeza de banheiro','Limpeza de banheiro'],
@@ -123,19 +123,34 @@ const legacyRiskLabels=new Map([
   ['Quedas de nível maior que 2 metros','Quedas de nivel maior que 2metros']
 ]);
 const exposureLevels=['EVENTUAL','INTERMITENTE','PERMANENTE'];
-function normalizedRiskEntry(entry={}){
-  const items=new Set(), exposures={};
-  for(const original of entry.items || []){
-    const item=legacyRiskLabels.get(original) || original;
-    items.add(item);
-    const level=entry.exposures?.[original];
-    if(level)exposures[item]=String(level).toUpperCase();
+function riskLabelKey(label){
+  return label.trim().normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\s+/g,' ');
+}
+const riskLabelsByGroup=new Map(riskData.map(([group,items])=>{
+  const labels=new Map(items.map(item=>[riskLabelKey(item),item]));
+  for(const [alias,item] of legacyRiskLabels){
+    if(items.includes(item))labels.set(riskLabelKey(alias),item);
   }
-  return {items:[...items],exposures,note:entry.note};
+  return [group,labels];
+}));
+function normalizedRiskEntry(entry={},group){
+  const canonical=label=>riskLabelsByGroup.get(group)?.get(riskLabelKey(label)) ??
+    (group==='Ergonômicos'?label.charAt(0).toUpperCase()+label.slice(1):label);
+  const items=[...new Set((entry.items||[]).map(canonical))];
+  const exposures={};
+  for(const [label,level] of Object.entries(entry.exposures||{})){
+    const item=canonical(label);
+    if(level && (!exposures[item] || label===item))exposures[item]=String(level).toUpperCase();
+  }
+  return {...entry,items,exposures};
+}
+function normalizeSavedRisks(record){
+  if(record.risks)record.risks=Object.fromEntries(Object.entries(record.risks).map(([group,entry])=>
+    [group,normalizedRiskEntry(entry,group)]));
 }
 function renderRiskGroups(saved={}){
   $('#riskGroups').innerHTML=riskData.map(([group,catalog])=>{
-    const entry=normalizedRiskEntry(saved[group]), selected=entry.items;
+    const entry=normalizedRiskEntry(saved[group],group), selected=entry.items;
     const rows=[...new Set([...catalog,...selected])].map((item,i)=>
       choiceRow('data-risk',group,item,`risk-${group}-${i}`,selected.includes(item),entry.exposures?.[item],exposureLevels)
     ).join('');
@@ -248,6 +263,7 @@ function loadEnvironment(){
 }
 $('#envSelect').onchange=()=>{const next=Number($('#envSelect').value);autoSave();envIndex=next;loadEnvironment()};
 function collect(){
+ normalizeSavedRisks(current);current.environments.forEach(normalizeSavedRisks);
  const o={environments:readEnvironments(),signature:signatureData},e=o.environments[envIndex];
  ids.forEach((id,i)=>{(envFields.includes(fields[i])?e:o)[fields[i]]=$('#'+id).value});
  const option=document.getElementById("envSelect").options[envIndex];if(option)option.textContent=(envIndex+1)+'. '+(e.name||'Ambiente');Object.assign(e,{...readInspections(),questionnaire:readQuestionnaire(),risks:readRisks(),photos});
@@ -276,7 +292,7 @@ $('#clearSignature').onclick=()=>{ctx.clearRect(0,0,canvas.width,canvas.height);
 function printReport(id){let x=visibleInspections().find(i=>i.id===id);if(!x)return;const company=state.companies.find(c=>c.name===x.company)||{};const envs=(x.environments||[]).map((item,i)=>{
  const e=!x.envVersion && i===0?{...x,...item}:item;
  const rows=[['Construção',e.construction],['Piso',e.floor],['Iluminação',e.light],['Ventilação',e.vent],['Ruído (dB)',e.noise],['Máquinas',e.machines],['Descrição do Ambiente',e.description],['Descrição das atividades do ambiente',e.environmentActivities ?? e.activities],['Atividades dos colaboradores',e.activities],['Quantidade',e.count],['Colaboradores',e.workers],['Treinamentos',e.training],['Observações',e.notes],['Observações dos riscos',e.riskNotes],['Plano de ação',e.actionPlan],['EPI sugerido',e.suggestedPpe]];
- return `<section><h2>Ambiente ${i+1} · ${esc(e.name)}</h2><table>${rows.map(([k,v])=>`<tr><th>${k}</th><td>${esc(v||'—')}</td></tr>`).join('')}</table>${checklistSections.map(section=>inspectionReport(e,section)).join('')}<h3>Riscos</h3>${Object.entries(e.risks||{}).map(([k,entry])=>[k,normalizedRiskEntry(entry)]).map(([k,v])=>`<p>${esc(groupLabels[k] || k)}: ${(v.items||[]).map(item=>esc(item)+' — '+esc(v.exposures?.[item] || 'Exposição não informada')).join('<br>')} ${esc(v.note)}</p>`).join('')}<h3>Questionário</h3><table>${visitQuestions.map(([j,q])=>`<tr><td>${esc(q)}</td><td>${esc(e.questionnaire?.[j]||'—')}</td></tr>`).join('')}</table><div class="photos">${(e.photos||[]).map(src=>`<img src="${esc(src)}">`).join('')}</div></section>`;
+ return `<section><h2>Ambiente ${i+1} · ${esc(e.name)}</h2><table>${rows.map(([k,v])=>`<tr><th>${k}</th><td>${esc(v||'—')}</td></tr>`).join('')}</table>${checklistSections.map(section=>inspectionReport(e,section)).join('')}<h3>Riscos</h3>${Object.entries(e.risks||{}).map(([k,entry])=>[k,normalizedRiskEntry(entry,k)]).map(([k,v])=>`<p>${esc(groupLabels[k] || k)}: ${(v.items||[]).map(item=>esc(item)+' — '+esc(v.exposures?.[item] || 'Exposição não informada')).join('<br>')} ${esc(v.note)}</p>`).join('')}<h3>Questionário</h3><table>${visitQuestions.map(([j,q])=>`<tr><td>${j+1}. ${esc(q)}</td><td>${esc(e.questionnaire?.[j]||'—')}</td></tr>`).join('')}</table><div class="photos">${(e.photos||[]).map(src=>`<img src="${esc(src)}">`).join('')}</div></section>`;
  }).join('');const reportHtml=`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Relatório de visita - Conformare Check</title><style>@page{size:A4;margin:14mm}body{font:11px Arial,sans-serif;color:#222}h1{text-align:center;font-size:18px;margin:0 0 4px;color:#174536}h2{font-size:13px;background:#e9efeb;padding:7px;margin:14px 0 6px}h3{font-size:11px;margin:8px 0 5px}p{margin:4px 0}table{width:100%;border-collapse:collapse;margin:5px 0 10px}td,th{border:1px solid #777;padding:5px;text-align:left;vertical-align:top}th{background:#f1f3f2}.ppe-option{display:inline-block;max-width:100%;overflow-wrap:anywhere;margin-right:.5em}.ppe-answer{width:3em;text-align:center}.ppe-notes{white-space:pre-wrap;overflow-wrap:anywhere}tr{break-inside:avoid}.answer{width:65px;text-align:center;font-weight:bold}.meta{display:grid;grid-template-columns:1fr 1fr;gap:4px;border:1px solid #777;padding:8px}.field{border-bottom:1px solid #bbb;padding:4px}.field b{display:inline-block;min-width:125px}.signature{margin-top:35px;text-align:right}.signline{display:inline-block;border-top:1px solid #333;padding:5px 30px}.pagebreak{page-break-before:always}.small{font-size:10px}.photos img{width:110px;height:85px;object-fit:cover;margin:4px;border:1px solid #aaa}button{padding:8px 14px;background:#174536;color:#fff;border:0;border-radius:4px;margin:8px 0}@media print{button{display:none}}</style></head><body><img src="assets/logo-conformare-check.jpg" alt="Conformare Check" style="display:block;width:85px;max-width:40%;margin:0 auto 5px"><h1>Conformare Check — RELATÓRIO DE VISITA TÉCNICA</h1><p style="text-align:center">Inspecione. Identifique. Resolva. Evolua.</p><div class="meta"><div class="field"><b>DATA DA VISITA:</b> ${esc(x.date||'—')}</div><div class="field"><b>RESPONSÁVEL TÉCNICO:</b> ${esc(x.tech||'—')}</div><div class="field"><b>EMPRESA:</b> ${esc(x.company||'—')}</div><div class="field"><b>CNPJ:</b> ${esc(company.cnpj||'—')}</div><div class="field"><b>SETOR / UNIDADE:</b> ${esc(x.unit||'—')}</div><div class="field"><b>CONTATO:</b> ${esc(x.companyContact||'—')}</div><div class="field" style="grid-column:span 2"><b>OBJETIVO / OBSERVAÇÕES:</b> ${esc(x.objective||'—')}</div></div>${envs}<h2>CONCLUSÃO</h2><p>${esc(x.conclusion||'—')}</p><div class="signature"><p>${esc(x.companySigner||'Responsável pela empresa')}</p>${x.signature?`<img width="250" src="${esc(x.signature)}"><br>`:''}<div class="signline">Assinatura do responsável</div></div></body></html>`;
  const dialog=$('#reportPreview'), frame=document.createElement('iframe');
  frame.title='Relatório da inspeção';
