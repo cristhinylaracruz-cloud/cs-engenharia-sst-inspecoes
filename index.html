@@ -8,7 +8,7 @@
 <body>
 <div id="login" class="login-wrap">
   <section class="login-card">
-    <div class="brand-mark">CS</div><p class="eyebrow">SEGURANÇA DO TRABALHO</p>
+    <img class="login-logo" src="assets/logo-conformare-check.jpg" alt="Conformare Check"><p class="eyebrow">SEGURANÇA DO TRABALHO</p>
     <h1>CS Engenharia <span>&amp; SST</span></h1><p class="muted">Inspeções e gestão de riscos ocupacionais</p>
     <form id="loginForm">
       <label>Utilizador<select id="techName"><option>Gabriel</option><option>Marcia</option><option>Jhon</option></select></label>
@@ -19,7 +19,7 @@
   </section>
 </div>
 <div id="app" class="hidden">
-<header class="topbar"><div class="brand"><span class="brand-mark mini">CS</span><div><b>CS Engenharia &amp; SST</b><small>GESTÃO DE SEGURANÇA</small></div></div><div class="top-actions"><span id="connection" class="status">● Offline disponível</span><button id="logout" class="ghost">Sair</button></div></header>
+<header class="topbar"><div class="brand"><img class="header-logo" src="assets/logo-conformare-check.jpg" alt="Conformare Check"><div><b>CS Engenharia &amp; SST</b><small>GESTÃO DE SEGURANÇA</small></div></div><div class="top-actions"><span id="connection" class="status">● Offline disponível</span><button id="logout" class="ghost">Sair</button></div></header>
 <div class="shell">
 <aside class="sidebar">
   <div class="profile"><div class="avatar" id="avatar">T</div><div><b id="profileName">Técnico</b><small><span id="role"></span></small></div></div>
@@ -57,4 +57,5 @@
 </section>
 </main></div></div>
 <div id="cameraModal" class="camera-modal hidden" role="dialog" aria-modal="true" aria-label="Capturar fotografia"><div class="camera-card"><div class="panel-head"><h2>Fotografar evidência</h2><button type="button" class="text-btn" id="closeCamera">Fechar ✕</button></div><video id="cameraVideo" autoplay playsinline></video><canvas id="cameraCanvas" class="hidden"></canvas><p class="small muted" id="cameraMessage">Posicione a câmera e toque em Capturar.</p><div class="camera-actions"><button type="button" class="secondary" id="switchCamera">Trocar câmera</button><button type="button" class="primary" id="capturePhoto">● Capturar foto</button></div></div></div><p id="offlineReady" class="small muted" role="status"></p><div id="toast" class="toast"></div><script src="./config.js"></script><script src="./sync.js"></script><script src="./app.js"></script>
+<dialog id="reportPreview" aria-label="Relatório da inspeção"><div class="report-actions"><button type="button" class="secondary" id="reportBack" autofocus>← Voltar</button><button type="button" class="primary" id="reportPrint" disabled>Imprimir / Salvar em PDF</button></div><div id="reportFrame"></div></dialog>
 </body></html>
