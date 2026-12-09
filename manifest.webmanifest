@@ -1,10 +1,10 @@
-﻿{
-  "name": "CS Engenharia & SST",
-  "short_name": "CS Engenharia & SST",
+{
+  "name": "Conformare Check",
+  "short_name": "Conformare Check",
   "start_url": "./",
   "display": "standalone",
   "background_color": "#f5f7f6",
   "theme_color": "#153d32",
-  "description": "Sistema de inspeções e segurança do trabalho da CS Engenharia & SST",
+  "description": "Sistema de inspeções e segurança do trabalho Conformare Check",
   "icons": []
 }
