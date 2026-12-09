@@ -45,3 +45,4 @@ input, select, textarea, .environment-tools > * { min-width: 0; }
 .risk-row .checkline { flex:1 1 9rem; margin:0; min-height:44px; overflow-wrap:anywhere; }
 .row-options { flex:0 1 10rem; width:10rem; max-width:100%; min-height:44px; padding:6px 8px; }
 .row-options[hidden] { display:none; }
+#ppeInspection{margin-top:1.25rem;min-width:0}#ppeInspection fieldset{margin:.65rem 0;padding:.6rem;min-width:0;border:1px solid #cbd5ce;border-radius:8px}#ppeInspection .answer-options{display:flex;flex-wrap:wrap}#ppeInspection .question-row{margin:.25rem 0}#ppeInspection h2{font-size:1.05rem}#ppeInspection h3{margin:.75rem 0 .3rem}
