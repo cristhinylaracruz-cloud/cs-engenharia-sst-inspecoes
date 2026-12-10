@@ -14,11 +14,63 @@ const visitQuestions=[
   [34,'Os exames médicos periódicos são feitos com regularidade e estão em dia?'],
 ];
 const riskData=[['Físicos',['Ruído','Vibração','Calor','Frio','Radiações ionizantes','Radiações não ionizantes','Umidade','Pressões anormais']],['Químicos',['Poeiras','Fumos','Névoas','Neblinas','Gases','Vapores','Produtos químicos']],['Biológicos',['Bactérias','Fungos','Vírus','Parasitas','Bacilos','Outros','Limpeza de banheiro','Microrganismos e parasitas infecciosos vivos e suas toxinas','Contato com pacientes com doenças infectocontagiosas ou material infectante em serviços de saúde','Contato com animais infectados, vísceras ou outros materiais contaminados','Preparação de soros, vacinas e outros produtos com animais infectados','Autópsia, anatomia e anatomopatologia','Exumação de corpos','Manuseio de resíduos animais deteriorados','Galerias, fossas e tanques de esgoto','Esvaziamento de biodigestores','Coleta ou industrialização de lixo']],['Ergonômicos',['Postura inadequada','Movimentos repetitivos','Levantamento de peso','Ritmo excessivo','Jornada prolongada','Trabalho em pé','Trabalho sentado','Mobiliário inadequado','Mobiliário adequado','Movimentação manual de cargas','Esforço físico','Monotonia']],['Acidentes',['Quedas de mesmo nível','Quedas de nivel maior que 2metros','Queda de objetos','Cortes/perfurações','Prensagem/esmagamento','Máquinas/equipamentos','Choque elétrico','Incêndio/explosão','Veículos/atropelamento','Piso/arranjo físico','Altura/espaço confinado']]];
+// A inspeção mantém as fotos completas em memória e no Supabase. No dispositivo,
+// o JSON guarda apenas referências a imagens já confirmadas no IndexedDB.
+const photoKeys=new Map();
+let photoDatabase;
+function openPhotoDatabase(){
+ if(!photoDatabase){
+  photoDatabase=new Promise((resolve,reject)=>{
+   const request=indexedDB.open(DB+'_photos',1);
+   request.onupgradeneeded=()=>request.result.createObjectStore('images');
+   request.onsuccess=()=>resolve(request.result);
+   request.onerror=()=>reject(request.error);
+  }).catch(error=>{photoDatabase=null;throw error});
+ }
+ return photoDatabase;
+}
+async function storePhoto(data){
+ if(!data.startsWith('data:image/') || photoKeys.has(data))return;
+ const db=await openPhotoDatabase();
+ const key='local-photo:'+crypto.randomUUID();
+ await new Promise((resolve,reject)=>{
+  const tx=db.transaction('images','readwrite');
+  tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error);
+  tx.objectStore('images').put(data,key);
+ });
+ photoKeys.set(data,key);
+}
+async function prepareAlbums(rows,loading=false){
+ for(const row of rows)for(const env of [row,...(row.environments||[])]){
+  if(!Array.isArray(env.photos))continue;
+  for(const [i,src] of env.photos.entries()){
+   if(typeof src!=='string')continue;
+   if(loading && src.startsWith('local-photo:')){
+    const db=await openPhotoDatabase();
+    const data=await new Promise((resolve,reject)=>{
+     const read=db.transaction('images').objectStore('images').get(src);
+     read.onsuccess=()=>resolve(read.result);read.onerror=()=>reject(read.error);
+    });
+    if(!data)throw Error('Foto local indisponível.');
+    env.photos[i]=data;photoKeys.set(data,src);
+   }else if(!loading)await storePhoto(src);
+  }
+ }
+}
 function load(){try{state={...state,...JSON.parse(localStorage.getItem(DB)||'{}')}}catch(e){}}
-function persist(){try{localStorage.setItem(DB,JSON.stringify(state))}catch(error){toast('Falha ao salvar no dispositivo. Verifique o espaço disponível.');$('#saveState').textContent='Falha no salvamento local';throw error}}
+function persist(){try{localStorage.setItem(DB,JSON.stringify(state,(key,value)=>key==='photos' && Array.isArray(value)?value.map(src=>photoKeys.get(src)||src):value))}catch(error){toast('Falha ao salvar no dispositivo. Verifique o espaço disponível.');$('#saveState').textContent='Falha no salvamento local';throw error}}
 function toast(t){let el=$('#toast');el.textContent=t;el.classList.add('show');setTimeout(()=>el.classList.remove('show'),2200)}
 function showPage(id){if(id!=="editor" && current){if(saveTimer)autoSave();current=null;}$$('.page').forEach(x=>x.classList.add('hidden'));$('#'+id).classList.remove('hidden');$$('.nav').forEach(x=>x.classList.toggle('active',x.dataset.page===id));if(id==='dashboard')renderDashboard();if(id==='inspections')renderInspections();if(id==='companies')renderCompanies()}
-function start(){load();state.pending ||= {};if(!state.migrated){state.tech=null;for(const table of ['companies','inspections'])for(const row of state[table]){row.id ||= crypto.randomUUID();(state.pending[table] ||= {})[row.id]=crypto.randomUUID()}state.migrated=true;persist()}synchronize();if(state.tech){$('#login').classList.add('hidden');$('#app').classList.remove('hidden');setTech()}else{$('#login').classList.remove('hidden')}}
+let storageReady=false;
+async function start(){
+ load();
+ await prepareAlbums(state.inspections,true);
+ if(window.indexedDB){
+  try{await prepareAlbums(state.inspections);if(photoKeys.size)persist()}
+  catch{toast('As fotos anteriores continuam no armazenamento local.')}
+ }
+ storageReady=true;
+ state.pending ||= {};if(!state.migrated){state.tech=null;for(const table of ['companies','inspections'])for(const row of state[table]){row.id ||= crypto.randomUUID();(state.pending[table] ||= {})[row.id]=crypto.randomUUID()}state.migrated=true;persist()}synchronize();if(state.tech){$('#login').classList.add('hidden');$('#app').classList.remove('hidden');setTech()}else{$('#login').classList.remove('hidden')}}
 function fullName(name){return accountNames.get(accountId(name)) || name}
 function displayDate(value){return (value||'').replace(/^(\d{4})-(\d{2})-(\d{2})$/, '$3/$2/$1')}
 function isoDate(value){
@@ -284,8 +336,26 @@ function updateEnvironmentControls(){
 function showStep(){updateEnvironmentControls(); $$('.step').forEach((p,i)=>p.classList.toggle('hidden',i!==step));$$('#stepTabs button').forEach((b,i)=>b.classList.toggle('selected',i===step));$('#stepCount').textContent=`Etapa ${step+1} de 5`;$(`#prevStep`).disabled=step===0;$('#nextStep').classList.toggle('hidden',step===4);$('#finishInspection').classList.toggle('hidden',step!==4)}
 $$('#stepTabs button').forEach(b=>b.onclick=()=>{autoSave();step=+b.dataset.step;showStep()});$('#prevStep').onclick=()=>{autoSave();step=Math.max(0,step-1);showStep()};$('#nextStep').onclick=()=>{autoSave();step=Math.min(4,step+1);showStep()};
 $('#finishInspection').onclick=()=>{if(!isoDate($('#fDate').value)){step=0;showStep();$('#fDate').focus();toast('Informe uma data válida em dd/mm/aaaa');return}if(!$('#fConfirm').checked){toast('Confirme a revisão antes de finalizar');return}autoSave();current.status='Finalizada';current.finished=new Date().toISOString();mark('inspections',current);toast('Inspeção finalizada neste dispositivo');showPage('inspections')};
-async function compressImage(fileOrBlob){const url=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=reject;r.readAsDataURL(fileOrBlob)});const img=await new Promise((resolve,reject)=>{const im=new Image();im.onload=()=>resolve(im);im.onerror=reject;im.src=url});const max=1440,scale=Math.min(1,max/Math.max(img.width,img.height));const c=document.createElement('canvas');c.width=Math.round(img.width*scale);c.height=Math.round(img.height*scale);c.getContext('2d').drawImage(img,0,0,c.width,c.height);return c.toDataURL('image/jpeg',.78)}
-function savePhoto(data, inspectionId, environmentId){
+function encodePhoto(image,width,height){
+ const scale=Math.min(1,1440/Math.max(width,height));
+ const canvas=document.createElement('canvas');
+ canvas.width=Math.max(1,Math.round(width*scale));canvas.height=Math.max(1,Math.round(height*scale));
+ canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height);
+ const data=canvas.toDataURL('image/jpeg',0.76);
+ if(!data.startsWith('data:image/jpeg;'))throw Error('Imagem inválida');
+ return data;
+}
+async function compressImage(file){
+ const url=URL.createObjectURL(file);
+ try{
+  const img=await new Promise((resolve,reject)=>{
+   const image=new Image();image.onload=()=>resolve(image);image.onerror=reject;image.src=url;
+  });
+  return encodePhoto(img,img.naturalWidth,img.naturalHeight);
+ }finally{URL.revokeObjectURL(url)}
+}
+async function savePhoto(data, inspectionId, environmentId){
+ if(window.indexedDB)await storePhoto(data);
  const inspection=current?.id===inspectionId?current:state.inspections.find(row=>row.id===inspectionId);
  const environment=inspection?.environments?.find(item=>item.id===environmentId);
  if(!environment)return false;
@@ -299,17 +369,19 @@ function savePhoto(data, inspectionId, environmentId){
  }catch(error){album.pop();throw error}
  return true;
 }
-$('#fPhotos').onchange=async event=>{
+async function importPhotos(event){
  const input=event.target, files=Array.from(input.files);
  const inspectionId=current.id, environmentId=current.environments[envIndex].id;
  input.value='';
  for(const file of files){
   let data;
   try{data=await compressImage(file)}catch{toast('Não foi possível carregar '+file.name);continue}
-  try{if(!savePhoto(data,inspectionId,environmentId))break}catch{break}
+  try{if(!await savePhoto(data,inspectionId,environmentId))break;
+   if(current?.id===inspectionId)renderPhotoPreview();
+  }catch{toast('Não foi possível salvar a foto. Verifique o espaço no dispositivo.');break}
  }
- if(current?.id===inspectionId)renderPhotoPreview();
-};
+}
+$('#fPhotos').onchange=importPhotos;
 async function photoFile(img,environment,number){
  const response=await fetch(img.src);
  if(!response.ok)throw new Error();
@@ -364,11 +436,24 @@ function addBatchButton(container,environment){
 function renderPhotoPreview(){$('#photoPreview').innerHTML='';photos.forEach((src,i)=>{const wrap=document.createElement('div');wrap.className='photo-thumb';const img=document.createElement('img');img.src=src;const del=document.createElement('button');del.type='button';del.className='remove-photo';del.textContent='×';del.title='Remover foto';del.onclick=()=>{photos.splice(i,1);renderPhotoPreview();autoSave()};wrap.append(img,del,photoDownloadButton(img,envIndex+1,i+1));$('#photoPreview').append(wrap)});addBatchButton($('#photoPreview'),envIndex+1)}
 function addPhotoPreview(){renderPhotoPreview()}
 let cameraStream=null,cameraFacing='environment';
-async function openCamera(){if(!navigator.mediaDevices?.getUserMedia){toast('Câmera indisponível. Abra o sistema em HTTPS ou localhost e permita o acesso.');return}try{cameraStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:cameraFacing},audio:false});$('#cameraVideo').srcObject=cameraStream;$('#cameraMessage').textContent='Posicione a câmera e toque em Capturar.';$('#cameraModal').classList.remove('hidden')}catch(err){$('#cameraModal').classList.remove('hidden');$('#cameraMessage').textContent='Não foi possível acessar a câmera. Verifique a permissão do navegador e tente novamente.';toast('Permita o acesso à câmera no navegador')}}
-function closeCamera(){if(cameraStream){cameraStream.getTracks().forEach(t=>t.stop());cameraStream=null}$('#cameraVideo').srcObject=null;$('#cameraModal').classList.add('hidden')}
+async function openCamera(){if(!navigator.mediaDevices?.getUserMedia){$('#cameraModal').classList.remove('hidden');$('#cameraMessage').textContent='Use a câmera do dispositivo ou escolha uma foto.';$('#captureFile').click();return}$('#cameraModal').classList.remove('hidden');$('#cameraMessage').textContent='Aguardando a câmera…';const request=++cameraRequest;try{const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:cameraFacing},audio:false});if(request!==cameraRequest){stream.getTracks().forEach(track=>track.stop());return}cameraStream=stream;$('#cameraVideo').srcObject=cameraStream;$('#cameraMessage').textContent='Posicione a câmera e toque em Capturar.';$('#cameraModal').classList.remove('hidden')}catch(err){if(request!==cameraRequest)return;$('#cameraModal').classList.remove('hidden');$('#cameraMessage').textContent='Não foi possível acessar a câmera. Verifique a permissão do navegador e tente novamente.';toast('Permita o acesso à câmera no navegador')}}
+let cameraRequest=0;
+function closeCamera(){cameraRequest++;if(cameraStream){cameraStream.getTracks().forEach(t=>t.stop());cameraStream=null}$('#cameraVideo').srcObject=null;$('#cameraModal').classList.add('hidden')}
 $('#openCamera').onclick=openCamera;$('#closeCamera').onclick=closeCamera;
 $('#switchCamera').onclick=async()=>{cameraFacing=cameraFacing==='environment'?'user':'environment';if(cameraStream){cameraStream.getTracks().forEach(t=>t.stop());cameraStream=null}await openCamera()};
-$('#capturePhoto').onclick=async()=>{const v=$('#cameraVideo');if(!v.videoWidth){toast('Aguarde a câmera iniciar');return}const c=$('#cameraCanvas');const scale=Math.min(1,1440/Math.max(v.videoWidth,v.videoHeight));c.width=Math.round(v.videoWidth*scale);c.height=Math.round(v.videoHeight*scale);c.getContext('2d').drawImage(v,0,0,c.width,c.height);const data=c.toDataURL('image/jpeg',.8);try{savePhoto(data,current.id,current.environments[envIndex].id)}catch{return}renderPhotoPreview();closeCamera();toast('Foto anexada à inspeção')};
+$('#captureFile').onchange=event=>{closeCamera();return importPhotos(event)};
+$('#capturePhoto').onclick=async event=>{
+ const video=$('#cameraVideo'),button=event.currentTarget;
+ if(!video.videoWidth){toast('Aguarde a câmera iniciar');return}
+ button.disabled=true;
+ try{
+  const data=encodePhoto(video,video.videoWidth,video.videoHeight);
+  if(await savePhoto(data,current.id,current.environments[envIndex].id)){
+   renderPhotoPreview();closeCamera();toast('Foto anexada à inspeção');
+  }
+ }catch{toast('Não foi possível salvar a foto. Verifique o espaço no dispositivo.')}
+ finally{button.disabled=false}
+};
 const canvas=$('#signature'),ctx=canvas.getContext('2d');let drawing=false;
 function point(e){let r=canvas.getBoundingClientRect();return {x:(e.clientX-r.left)*canvas.width/r.width,y:(e.clientY-r.top)*canvas.height/r.height}}
 canvas.onpointerdown=e=>{drawing=true;canvas.setPointerCapture(e.pointerId);let p=point(e);ctx.beginPath();ctx.moveTo(p.x,p.y)};canvas.onpointermove=e=>{if(!drawing)return;let p=point(e);ctx.lineWidth=3;ctx.lineCap='round';ctx.strokeStyle='#153d32';ctx.lineTo(p.x,p.y);ctx.stroke()};canvas.onpointerup=()=>{drawing=false;signatureData=canvas.toDataURL();autoSave()};function drawSignature(){ctx.clearRect(0,0,canvas.width,canvas.height);if(signatureData){let im=new Image();im.onload=()=>ctx.drawImage(im,0,0,canvas.width,canvas.height);im.src=signatureData}}
@@ -431,7 +516,8 @@ if('serviceWorker' in navigator){
     .then(()=>{document.querySelector('#offlineReady').textContent='Aplicativo disponível offline neste navegador.'})
     .catch(()=>{document.querySelector('#offlineReady').textContent='Não foi possível preparar o acesso offline. Reabra o site com internet.'});
 }
-start();
+$('#loginForm').inert=true;
+start().then(()=>{$('#loginForm').inert=false}).catch(()=>toast('Falha ao abrir as fotos locais. Reabra o aplicativo.'));
 
 
 

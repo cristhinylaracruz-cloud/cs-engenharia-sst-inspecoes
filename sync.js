@@ -72,7 +72,7 @@ function visibleInspections() {
   return state.inspections.filter(row=>state.tech?.role==='master' || String(row.tech).toLowerCase()===state.tech?.name.toLowerCase());
 }
 async function synchronize() {
-  if (!state.tech) return;
+  if (!storageReady || !state.tech) return;
   if (syncing) { syncAgain=true; return; }
   if (!cloud.publishableKey || !navigator.onLine || !state.tech.token) {
     statusText(!cloud.publishableKey?'Modo local · chave pendente':!navigator.onLine?'Offline · dados locais':'Entre novamente para sincronizar'); return;
@@ -89,6 +89,7 @@ async function synchronize() {
       sentDeletes.push(id);
     }
     const data=await rpc('read',{ticket:state.tech.token});
+    if(window.indexedDB)await prepareAlbums(data.inspections);
     if(!Array.isArray(data.deleted_inspections))throw new Error('Atualize o SQL de sincronização no Supabase.');
     const deleted=new Set(data.deleted_inspections);
     for(const id of sentDeletes){
