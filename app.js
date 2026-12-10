@@ -2,16 +2,7 @@ const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const DB='metra_sst_v1'; let state={tech:null,companies:[],inspections:[]}, current=null, step=0, photos=[], signatureData='';
 // As chaves originais identificam as respostas nas inspeções salvas.
 const visitQuestions=[
-  [0,'Recebe algum tipo de integração na sua admissão?'],
-  [1,'Possuem Ordem de Serviço (NR-01) e recebem orientações relacionadas ao trabalho?'],
   [2,'Possuem normativas internas?'],
-  [3,'Faz algum serviço externo ou em vias públicas?'],
-  [4,'Se faz esses serviços, é de carro?'],
-  [5,'Ou de moto?'],
-  [6,'Realiza trabalho no sol? Com que frequência?'],
-  [7,'Faz uso de camisa com UV?'],
-  [8,'Se trabalha exposto ao sol, recebe protetor solar?'],
-  [12,'Trabalham em ambiente úmido? Com que frequência?'],
   [26,'No local de trabalho, ao sentar, o espaço tem 3 m² livres no chão?'],
   [27,'As instalações possuem conforto necessário para o bem-estar do funcionário?'],
   [28,'Possui refeitório ou local para uma possível refeição?'],
@@ -21,11 +12,6 @@ const visitQuestions=[
   [32,'Possuem pausas definidas para o trabalho (descanso)?'],
   [33,'Funcionários possuem banheiros privativos e higienizados, separados por sexo?'],
   [34,'Os exames médicos periódicos são feitos com regularidade e estão em dia?'],
-  [35,'As instalações estão visíveis e bem etiquetadas para evitar problemas elétricos?'],
-  [36,'Os funcionários realizam serviço de carga e descarga?'],
-  [37,'Recebe insalubridade de acordo com a função?'],
-  [38,'Recebe periculosidade de acordo com a função?'],
-  [39,'Possui máquinas no ambiente de trabalho?']
 ];
 const riskData=[['Físicos',['Ruído','Vibração','Calor','Frio','Radiações ionizantes','Radiações não ionizantes','Umidade','Pressões anormais']],['Químicos',['Poeiras','Fumos','Névoas','Neblinas','Gases','Vapores','Produtos químicos']],['Biológicos',['Bactérias','Fungos','Vírus','Parasitas','Bacilos','Outros','Limpeza de banheiro','Microrganismos e parasitas infecciosos vivos e suas toxinas','Contato com pacientes com doenças infectocontagiosas ou material infectante em serviços de saúde','Contato com animais infectados, vísceras ou outros materiais contaminados','Preparação de soros, vacinas e outros produtos com animais infectados','Autópsia, anatomia e anatomopatologia','Exumação de corpos','Manuseio de resíduos animais deteriorados','Galerias, fossas e tanques de esgoto','Esvaziamento de biodigestores','Coleta ou industrialização de lixo']],['Ergonômicos',['Postura inadequada','Movimentos repetitivos','Levantamento de peso','Ritmo excessivo','Jornada prolongada','Trabalho em pé','Trabalho sentado','Mobiliário inadequado','Mobiliário adequado','Movimentação manual de cargas','Esforço físico','Monotonia']],['Acidentes',['Quedas de mesmo nível','Quedas de nivel maior que 2metros','Queda de objetos','Cortes/perfurações','Prensagem/esmagamento','Máquinas/equipamentos','Choque elétrico','Incêndio/explosão','Veículos/atropelamento','Piso/arranjo físico','Altura/espaço confinado']]];
 function load(){try{state={...state,...JSON.parse(localStorage.getItem(DB)||'{}')}}catch(e){}}
@@ -33,7 +19,22 @@ function persist(){try{localStorage.setItem(DB,JSON.stringify(state))}catch(erro
 function toast(t){let el=$('#toast');el.textContent=t;el.classList.add('show');setTimeout(()=>el.classList.remove('show'),2200)}
 function showPage(id){if(id!=="editor" && current){if(saveTimer)autoSave();current=null;}$$('.page').forEach(x=>x.classList.add('hidden'));$('#'+id).classList.remove('hidden');$$('.nav').forEach(x=>x.classList.toggle('active',x.dataset.page===id));if(id==='dashboard')renderDashboard();if(id==='inspections')renderInspections();if(id==='companies')renderCompanies()}
 function start(){load();state.pending ||= {};if(!state.migrated){state.tech=null;for(const table of ['companies','inspections'])for(const row of state[table]){row.id ||= crypto.randomUUID();(state.pending[table] ||= {})[row.id]=crypto.randomUUID()}state.migrated=true;persist()}synchronize();if(state.tech){$('#login').classList.add('hidden');$('#app').classList.remove('hidden');setTech()}else{$('#login').classList.remove('hidden')}}
-function setTech(){let n=state.tech.name;$('#role').textContent=state.tech.role==='master'?'Chefe / master':'Técnico';$('#profileName').textContent=n;$('#helloName').textContent=n;$('#avatar').textContent=n[0].toUpperCase();renderDashboard()}
+function fullName(name){return Array.from($('#techName').options).find(option=>option.value===name)?.textContent || name}
+function displayDate(value){return (value||'').replace(/^(\d{4})-(\d{2})-(\d{2})$/, '$3/$2/$1')}
+function isoDate(value){
+ const match=/^(\d{2})\/(\d{2})\/(\d{4})$/.exec(value);
+ if(!match)return '';
+ const iso=match[3]+'-'+match[2]+'-'+match[1];
+ const day=new Date(iso+'T12:00:00Z');
+ return Number.isFinite(day.getTime()) && day.toISOString().startsWith(iso)?iso:'';
+}
+$('#fDate').addEventListener('input',event=>{
+ const input=event.target;
+ if(input.selectionStart!==input.value.length)return;
+ const digits=input.value.replace(/\D/g,'').slice(0,8);
+ input.value=[digits.slice(0,2),digits.slice(2,4),digits.slice(4)].filter(Boolean).join('/');
+});
+function setTech(){let n=fullName(state.tech.name);$('#role').textContent=state.tech.role==='master'?'Chefe / master':'Técnico';$('#profileName').textContent=n;$('#helloName').textContent=n;$('#avatar').textContent=n[0].toUpperCase();renderDashboard()}
 $('#loginForm').onsubmit=login;$('#changePin').onclick=changePassword;
 $('#logout').onclick=()=>{if(saveTimer && current)autoSave();state.tech=null;persist();location.reload()};
 $$('.nav').forEach(b=>b.onclick=()=>showPage(b.dataset.page));$$('[data-goto]').forEach(b=>b.onclick=()=>showPage(b.dataset.goto));
@@ -44,11 +45,11 @@ document.addEventListener('click',event=>{
   else if(button?.hasAttribute('data-delete-id')) deleteInspection(button.dataset.deleteId);
   else if(button) printReport(button.dataset.reportId);
 });
-function itemHTML(x, allowDelete=false){return `<div class="list-item"><div><b>${esc(x.company||'Empresa não informada')}</b><small>${esc(x.date||'Sem data')} · ${esc(x.unit||'Sem setor')} · ${esc(x.status||'Rascunho')}</small></div><div class="item-actions"><button class="secondary" data-edit-id="${esc(x.id)}">Abrir</button><button class="secondary" data-report-id="${esc(x.id)}">Relatório / PDF</button>${allowDelete?`<button type="button" class="secondary delete-inspection" data-delete-id="${esc(x.id)}">Excluir</button>`:''}</div></div>`}
+function itemHTML(x, allowDelete=false){return `<div class="list-item"><div><b>${esc(x.company||'Empresa não informada')}</b><small>${esc(displayDate(x.date)||'Sem data')} · ${esc(x.status||'Rascunho')}</small></div><div class="item-actions"><button class="secondary" data-edit-id="${esc(x.id)}">Abrir</button><button class="secondary" data-report-id="${esc(x.id)}">Relatório / PDF</button>${allowDelete?`<button type="button" class="secondary delete-inspection" data-delete-id="${esc(x.id)}">Excluir</button>`:''}</div></div>`}
 function deleteInspection(id){
   const row=visibleInspections().find(item=>item.id===id);
   if(!row)return;
-  const description=[row.company || 'Empresa não informada',row.unit,row.date].filter(Boolean).join(' · ');
+  const description=[row.company || 'Empresa não informada',displayDate(row.date)].filter(Boolean).join(' · ');
   if(!window.confirm('Excluir a inspeção '+description+'? A exclusão é permanente e será sincronizada com a equipe.'))return;
   const previousRows=state.inspections, previousPending=state.pending;
   state.inspections=previousRows.filter(item=>item.id!==id);
@@ -66,7 +67,7 @@ function renderCompanies(){$('#companyList').innerHTML=state.companies.map(c=>`<
 $('#companyForm').onsubmit=e=>{e.preventDefault();const row={id:crypto.randomUUID(),name:$('#companyName').value.trim(),cnpj:$('#companyCnpj').value,address:$('#companyAddress').value};state.companies.push(row);mark('companies',row);e.target.reset();renderCompanies();toast('Empresa salva neste dispositivo')};
 function renderQuestionnaire(saved={}){$('#visitQuestionnaire').innerHTML=visitQuestions.map(([i,q])=>`<div class="question-row"><span>${i+1}. ${esc(q)}</span><div class="answer-options"><label><input type="radio" name="question_${i}" value="Sim" ${(saved[i]==='Sim')?'checked':''}> Sim</label><label><input type="radio" name="question_${i}" value="Não" ${(saved[i]==='Não')?'checked':''}> Não</label><label><input type="radio" name="question_${i}" value="N/A" ${(saved[i]==='N/A')?'checked':''}> N/A</label></div></div>`).join('')}
 function readQuestionnaire(){let a={};visitQuestions.forEach(([i])=>{let v=$(`[name=\"question_${i}\"]:checked`);if(v)a[i]=v.value});return a}
-function newInspection(){clearTimeout(saveTimer);envIndex=0;current={id:crypto.randomUUID(),status:'Rascunho',tech:state.tech.name,created:new Date().toISOString(),environments:[{id:crypto.randomUUID()}],risks:{}};photos=[];signatureData='';$('#inspectionForm').reset();$('#fDate').value=new Date().toISOString().slice(0,10);$('#fEvaluator').value=state.tech.name;renderCompanies();renderEnvironments();renderQuestionnaire();renderRiskGroups();showPage('editor');step=0;loadEnvironment();showStep();autoSave()}
+function newInspection(){clearTimeout(saveTimer);envIndex=0;current={id:crypto.randomUUID(),status:'Rascunho',tech:state.tech.name,created:new Date().toISOString(),environments:[{id:crypto.randomUUID()}],risks:{}};photos=[];signatureData='';$('#inspectionForm').reset();$('#fDate').value=new Date().toLocaleDateString('pt-BR');$('#fEvaluator').value=fullName(state.tech.name);renderCompanies();renderEnvironments();renderQuestionnaire();renderRiskGroups();showPage('editor');step=0;loadEnvironment();showStep();autoSave()}
 function editInspection(id){clearTimeout(saveTimer);envIndex=0;current=structuredClone(visibleInspections().find(x=>x.id===id));if(!current)return;photos=current.photos||[];signatureData=current.signature||'';fillForm(current);renderEnvironments(current.environments);renderQuestionnaire(current.questionnaire||{});renderRiskGroups(current.risks);showPage('editor');step=0;loadEnvironment();showStep()}
 $('#newInspection2').onclick=newInspection;
 function choiceRow(attribute,group,item,name,checked,value,choices){
@@ -122,7 +123,7 @@ const legacyRiskLabels=new Map([
   ['Quedas (mesmo nível)','Quedas de mesmo nível'],
   ['Quedas de nível maior que 2 metros','Quedas de nivel maior que 2metros']
 ]);
-const exposureLevels=['EVENTUAL','INTERMITENTE','PERMANENTE'];
+const exposureLevels=['Eventual','Intermitente','Permanente'];
 function riskLabelKey(label){
   return label.trim().normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\s+/g,' ');
 }
@@ -140,7 +141,7 @@ function normalizedRiskEntry(entry={},group){
   const exposures={};
   for(const [label,level] of Object.entries(entry.exposures||{})){
     const item=canonical(label);
-    if(level && (!exposures[item] || label===item))exposures[item]=String(level).toUpperCase();
+    if(level && (!exposures[item] || label===item))exposures[item]=String(level).charAt(0).toUpperCase()+String(level).slice(1).toLowerCase();
   }
   return {...entry,items,exposures};
 }
@@ -180,7 +181,7 @@ function readRisks(){
 }
 const ppeTitle='3. INSPEÇÃO DE EQUIPAMENTOS DE PROTEÇÃO INDIVIDUAL (EPIs)';
 const supplyQuestion='São fornecidos EPIs aos trabalhadores?';
-const ppeItems=['Capacete','Óculos','Protetor facial','Protetor auditivo','Respirador/máscara','Luvas','Calçado','Avental/vestimenta','Cinturão','Outros'];
+const ppeItems=['Capacete','Óculos','Protetor facial','Protetor auditivo','Respirador/máscara','Luvas','Bota PVC','Bota de Couro','Avental/vestimenta','Cinturão','Outros'];
 const ppeChecks=['EPIs adequados aos riscos identificados','Condições de conservação e higiene adequadas','CA válido, quando aplicável','Registro de entrega/controle disponível','Uso efetivo pelos trabalhadores','Orientação/treinamento para uso, guarda e conservação'];
 const supplyAnswers=['Sim','Não','Não se aplica'];
 const ppeAnswers=['Sim','Não','N/A'];
@@ -194,7 +195,8 @@ const checklistSections=[
     checks:['Sinalização visível, legível e em bom estado','Placas compatíveis com os perigos existentes','Rotas de fuga e saídas identificadas e desobstruídas','Equipamentos de emergência identificados','Sinalização de piso/áreas de circulação adequada']}
 ];
 function inspectionValues(e,section){
-  const saved=e[section.key]||{};
+  const saved={...e[section.key]};
+  if(section.key==='ppeInspection' && saved.observed?.includes('Calçado'))saved.notes=[saved.notes||e.ppe,'Registro anterior: Calçado'].filter(Boolean).join('\n');
   if(saved.legacyReviewed)return saved;
   const previous=Object.entries(e.safetyItems?.[section.legacy]||{}).map(([item,status])=>[item,status].filter(Boolean).join(' — '));
   const notes=[saved.notes ?? (section.key==='ppeInspection'?e.ppe:''),e[section.legacy],...previous].filter(Boolean).join('\n');
@@ -245,8 +247,8 @@ function inspectionReport(e,section){
     <tbody>${section.checks.map(q=>`<tr><th scope="row">${q}</th>${ppeAnswers.map(v=>`<td class="ppe-answer">${mark(p.checks?.[q]===v)}</td>`).join('')}</tr>`).join('')}</tbody></table>
     <p class="ppe-notes"><b>Observações</b> ${esc(p.notes||'—')}</p>`;
 }
-const fields=['company','date','unit','companyContact','objective','count','workers','activities','training','riskNotes','actionPlan','suggestedPpe','evaluator','companySigner','conclusion'];
-const ids=['fCompany','fDate','fUnit','fCompanyContact','fObjective','fCount','fWorkers','fActivities','fTraining','fRiskNotes','fActionPlan','fSuggestedPpe','fEvaluator','fCompanySigner','fConclusion'];
+const fields=['company','date','companyContact','objective','count','workers','activities','training','riskNotes','actionPlan','suggestedPpe','evaluator','companySigner','conclusion'];
+const ids=['fCompany','fDate','fCompanyContact','fObjective','fCount','fWorkers','fActivities','fTraining','fRiskNotes','fActionPlan','fSuggestedPpe','fEvaluator','fCompanySigner','fConclusion'];
 const envFields=['count','workers','activities','training','riskNotes','actionPlan','suggestedPpe'];
 function loadEnvironment(){
   current.environments ||= [{}];if(!current.environments.length)current.environments.push({id:crypto.randomUUID()});current.environments.forEach((item,i)=>item.id ||= "legacy-"+i);const e=current.environments[envIndex];
@@ -265,52 +267,101 @@ $('#envSelect').onchange=()=>{const next=Number($('#envSelect').value);autoSave(
 function collect(){
  normalizeSavedRisks(current);current.environments.forEach(normalizeSavedRisks);
  const o={environments:readEnvironments(),signature:signatureData},e=o.environments[envIndex];
- ids.forEach((id,i)=>{(envFields.includes(fields[i])?e:o)[fields[i]]=$('#'+id).value});
- const option=document.getElementById("envSelect").options[envIndex];if(option)option.textContent=(envIndex+1)+'. '+(e.name||'Ambiente');Object.assign(e,{...readInspections(),questionnaire:readQuestionnaire(),risks:readRisks(),photos});
+ ids.forEach((id,i)=>{(envFields.includes(fields[i])?e:o)[fields[i]]=id==='fDate'?(isoDate($('#fDate').value)||$('#fDate').value):$('#'+id).value});
+ const option=document.getElementById("envSelect").options[envIndex];if(option)option.textContent=(envIndex+1)+'. '+(e.name||'Ambiente');Object.assign(e,{...readInspections(),questionnaire:{...e.questionnaire,...readQuestionnaire()},risks:readRisks(),photos});
  return o;
 }
 function autoSave(){clearTimeout(saveTimer);saveTimer=null;if(!current)return;$('#saveState').textContent='● Salvando...';$('#saveState').classList.add('saving');Object.assign(current,collect(),{updated:new Date().toISOString()});let idx=state.inspections.findIndex(x=>x.id===current.id);if(idx<0)state.inspections.push(current);else state.inspections[idx]=current;mark('inspections',current);setTimeout(()=>{$('#saveState').textContent='● Salvo neste dispositivo';$('#saveState').classList.remove('saving')},250)}
 let saveTimer;$('#inspectionForm').addEventListener('input',()=>{clearTimeout(saveTimer);saveTimer=setTimeout(autoSave,350)});$('#inspectionForm').addEventListener('change',()=>{clearTimeout(saveTimer);saveTimer=setTimeout(autoSave,200)});
-function fillForm(x){ids.forEach((id,i)=>$('#'+id).value=x[fields[i]]??'');renderCompanies();$('#fCompany').value=x.company||'';renderPhotoPreview();drawSignature()}
+function fillForm(x){ids.forEach((id,i)=>$('#'+id).value=(id==='fDate'?displayDate(x.date):id==='fEvaluator'?fullName(x.evaluator):x[fields[i]])??'');renderCompanies();$('#fCompany').value=x.company||'';renderPhotoPreview();drawSignature()}
 function showStep(){ $$('.step').forEach((p,i)=>p.classList.toggle('hidden',i!==step));$$('#stepTabs button').forEach((b,i)=>b.classList.toggle('selected',i===step));$('#stepCount').textContent=`Etapa ${step+1} de 5`;$(`#prevStep`).disabled=step===0;$('#nextStep').classList.toggle('hidden',step===4);$('#finishInspection').classList.toggle('hidden',step!==4)}
 $$('#stepTabs button').forEach(b=>b.onclick=()=>{autoSave();step=+b.dataset.step;showStep()});$('#prevStep').onclick=()=>{autoSave();step=Math.max(0,step-1);showStep()};$('#nextStep').onclick=()=>{autoSave();step=Math.min(4,step+1);showStep()};
-$('#finishInspection').onclick=()=>{if(!$('#fConfirm').checked){toast('Confirme a revisão antes de finalizar');return}autoSave();current.status='Finalizada';current.finished=new Date().toISOString();mark('inspections',current);toast('Inspeção finalizada neste dispositivo');showPage('inspections')};
+$('#finishInspection').onclick=()=>{if(!isoDate($('#fDate').value)){step=0;showStep();$('#fDate').focus();toast('Informe uma data válida em dd/mm/aaaa');return}if(!$('#fConfirm').checked){toast('Confirme a revisão antes de finalizar');return}autoSave();current.status='Finalizada';current.finished=new Date().toISOString();mark('inspections',current);toast('Inspeção finalizada neste dispositivo');showPage('inspections')};
 async function compressImage(fileOrBlob){const url=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=reject;r.readAsDataURL(fileOrBlob)});const img=await new Promise((resolve,reject)=>{const im=new Image();im.onload=()=>resolve(im);im.onerror=reject;im.src=url});const max=1440,scale=Math.min(1,max/Math.max(img.width,img.height));const c=document.createElement('canvas');c.width=Math.round(img.width*scale);c.height=Math.round(img.height*scale);c.getContext('2d').drawImage(img,0,0,c.width,c.height);return c.toDataURL('image/jpeg',.78)}
-$('#fPhotos').onchange=async e=>{for(const file of e.target.files){try{const data=await compressImage(file);photos.push(data);renderPhotoPreview()}catch(err){toast('Não foi possível carregar uma das imagens')}}autoSave();e.target.value=''};
-function photoDownloadButton(img,environmentNumber,photoNumber){
- const doc=img.ownerDocument;
- const button=doc.createElement('button');
- button.type='button';
- button.className='download-photo secondary';
- button.textContent='Baixar foto';
- button.setAttribute('aria-label',`Baixar foto ${photoNumber} do ambiente ${environmentNumber}`);
+function savePhoto(data, inspectionId, environmentId){
+ const inspection=current?.id===inspectionId?current:state.inspections.find(row=>row.id===inspectionId);
+ const environment=inspection?.environments?.find(item=>item.id===environmentId);
+ if(!environment)return false;
+ const album=environment.photos ||= [];
+ album.push(data);
+ try{
+  if(current===inspection){
+   if(current.environments[envIndex]===environment)photos=album;
+   autoSave();
+  }else{inspection.updated=new Date().toISOString();mark('inspections',inspection)}
+ }catch(error){album.pop();throw error}
+ return true;
+}
+$('#fPhotos').onchange=async event=>{
+ const input=event.target, files=Array.from(input.files);
+ const inspectionId=current.id, environmentId=current.environments[envIndex].id;
+ input.value='';
+ for(const file of files){
+  let data;
+  try{data=await compressImage(file)}catch{toast('Não foi possível carregar '+file.name);continue}
+  try{if(!savePhoto(data,inspectionId,environmentId))break}catch{break}
+ }
+ if(current?.id===inspectionId)renderPhotoPreview();
+};
+async function photoFile(img,environment,number){
+ const response=await fetch(img.src);
+ if(!response.ok)throw new Error();
+ const blob=await response.blob();
+ const ext=({'image/jpeg':'jpg','image/png':'png','image/webp':'webp','image/gif':'gif','image/avif':'avif'})[blob.type] || 'img';
+ return {blob,name:'foto-ambiente-'+environment+'-'+number+'.'+ext};
+}
+function downloadFile(doc,blob,name){
+ const link=doc.createElement('a');
+ link.href=URL.createObjectURL(blob);link.download=name;
+ doc.body.append(link);link.click();link.remove();
+ setTimeout(()=>URL.revokeObjectURL(link.href),60000);
+}
+// USTAR mantém os arquivos originais em um único download, inclusive offline.
+function photoArchive(files){
+ const parts=[];
+ for(const {blob,name} of files){
+  const header=new Uint8Array(512);
+  const put=(offset,value)=>header.set(new TextEncoder().encode(value),offset);
+  put(0,name);put(100,'0000644');put(108,'0000000');put(116,'0000000');
+  put(124,blob.size.toString(8).padStart(11,'0'));put(136,'00000000000');
+  put(148,'        ');put(156,'0');put(257,'ustar');put(263,'00');
+  put(148,header.reduce((sum,byte)=>sum+byte,0).toString(8).padStart(6,'0')+'\0 ');
+  parts.push(header,blob,new Uint8Array((512-blob.size%512)%512));
+ }
+ return new Blob([...parts,new Uint8Array(1024)],{type:'application/x-tar'});
+}
+function photoDownloadButton(img,environment,number,group){
+ const doc=img.ownerDocument, button=doc.createElement('button');
+ button.type='button';button.className='download-photo secondary';
+ button.textContent=group?'Baixar todas as fotos (.tar)':'Baixar foto';
+ button.setAttribute('aria-label',button.textContent+' · Ambiente '+environment+(group?'':' · Foto '+number));
  button.onclick=async()=>{
   button.disabled=true;
   try{
-   const response=await fetch(img.src);
-   if(!response.ok)throw new Error();
-   const blob=await response.blob();
-   const extension=({'image/jpeg':'jpg','image/png':'png','image/webp':'webp','image/gif':'gif','image/avif':'avif'})[blob.type];
-   const link=doc.createElement('a');
-   link.href=URL.createObjectURL(blob);
-   link.download=`foto-ambiente-${environmentNumber}-${photoNumber}${extension?'.'+extension:''}`;
-   doc.body.append(link);
-   link.click();
-   link.remove();
-   setTimeout(()=>URL.revokeObjectURL(link.href),60000);
-  }catch{button.textContent='Tentar novamente';toast('Não foi possível baixar a foto')}
+   if(group){
+    const files=await Promise.all(group.map((item,i)=>photoFile(item,environment,i+1)));
+    downloadFile(doc,photoArchive(files),'fotos-ambiente-'+environment+'.tar');
+   }else{
+    const file=await photoFile(img,environment,number);
+    downloadFile(doc,file.blob,file.name);
+   }
+  }catch{toast('Não foi possível baixar as fotos')}
   finally{button.disabled=false}
  };
  return button;
 }
-function renderPhotoPreview(){$('#photoPreview').innerHTML='';photos.forEach((src,i)=>{const wrap=document.createElement('div');wrap.className='photo-thumb';const img=document.createElement('img');img.src=src;const del=document.createElement('button');del.type='button';del.className='remove-photo';del.textContent='×';del.title='Remover foto';del.onclick=()=>{photos.splice(i,1);renderPhotoPreview();autoSave()};wrap.append(img,del,photoDownloadButton(img,envIndex+1,i+1));$('#photoPreview').append(wrap)})}
+function addBatchButton(container,environment){
+ const images=Array.from(container.querySelectorAll('img'));
+ if(images.length>1)container.append(photoDownloadButton(images[0],environment,0,images));
+}
+function renderPhotoPreview(){$('#photoPreview').innerHTML='';photos.forEach((src,i)=>{const wrap=document.createElement('div');wrap.className='photo-thumb';const img=document.createElement('img');img.src=src;const del=document.createElement('button');del.type='button';del.className='remove-photo';del.textContent='×';del.title='Remover foto';del.onclick=()=>{photos.splice(i,1);renderPhotoPreview();autoSave()};wrap.append(img,del,photoDownloadButton(img,envIndex+1,i+1));$('#photoPreview').append(wrap)});addBatchButton($('#photoPreview'),envIndex+1)}
 function addPhotoPreview(){renderPhotoPreview()}
 let cameraStream=null,cameraFacing='environment';
 async function openCamera(){if(!navigator.mediaDevices?.getUserMedia){toast('Câmera indisponível. Abra o sistema em HTTPS ou localhost e permita o acesso.');return}try{cameraStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:cameraFacing},audio:false});$('#cameraVideo').srcObject=cameraStream;$('#cameraMessage').textContent='Posicione a câmera e toque em Capturar.';$('#cameraModal').classList.remove('hidden')}catch(err){$('#cameraModal').classList.remove('hidden');$('#cameraMessage').textContent='Não foi possível acessar a câmera. Verifique a permissão do navegador e tente novamente.';toast('Permita o acesso à câmera no navegador')}}
 function closeCamera(){if(cameraStream){cameraStream.getTracks().forEach(t=>t.stop());cameraStream=null}$('#cameraVideo').srcObject=null;$('#cameraModal').classList.add('hidden')}
 $('#openCamera').onclick=openCamera;$('#closeCamera').onclick=closeCamera;
 $('#switchCamera').onclick=async()=>{cameraFacing=cameraFacing==='environment'?'user':'environment';if(cameraStream){cameraStream.getTracks().forEach(t=>t.stop());cameraStream=null}await openCamera()};
-$('#capturePhoto').onclick=async()=>{const v=$('#cameraVideo');if(!v.videoWidth){toast('Aguarde a câmera iniciar');return}const c=$('#cameraCanvas');const scale=Math.min(1,1440/Math.max(v.videoWidth,v.videoHeight));c.width=Math.round(v.videoWidth*scale);c.height=Math.round(v.videoHeight*scale);c.getContext('2d').drawImage(v,0,0,c.width,c.height);const data=c.toDataURL('image/jpeg',.8);photos.push(data);renderPhotoPreview();autoSave();closeCamera();toast('Foto anexada à inspeção')};
+$('#capturePhoto').onclick=async()=>{const v=$('#cameraVideo');if(!v.videoWidth){toast('Aguarde a câmera iniciar');return}const c=$('#cameraCanvas');const scale=Math.min(1,1440/Math.max(v.videoWidth,v.videoHeight));c.width=Math.round(v.videoWidth*scale);c.height=Math.round(v.videoHeight*scale);c.getContext('2d').drawImage(v,0,0,c.width,c.height);const data=c.toDataURL('image/jpeg',.8);try{savePhoto(data,current.id,current.environments[envIndex].id)}catch{return}renderPhotoPreview();closeCamera();toast('Foto anexada à inspeção')};
 const canvas=$('#signature'),ctx=canvas.getContext('2d');let drawing=false;
 function point(e){let r=canvas.getBoundingClientRect();return {x:(e.clientX-r.left)*canvas.width/r.width,y:(e.clientY-r.top)*canvas.height/r.height}}
 canvas.onpointerdown=e=>{drawing=true;canvas.setPointerCapture(e.pointerId);let p=point(e);ctx.beginPath();ctx.moveTo(p.x,p.y)};canvas.onpointermove=e=>{if(!drawing)return;let p=point(e);ctx.lineWidth=3;ctx.lineCap='round';ctx.strokeStyle='#153d32';ctx.lineTo(p.x,p.y);ctx.stroke()};canvas.onpointerup=()=>{drawing=false;signatureData=canvas.toDataURL();autoSave()};function drawSignature(){ctx.clearRect(0,0,canvas.width,canvas.height);if(signatureData){let im=new Image();im.onload=()=>ctx.drawImage(im,0,0,canvas.width,canvas.height);im.src=signatureData}}
@@ -319,7 +370,7 @@ function printReport(id){let x=visibleInspections().find(i=>i.id===id);if(!x)ret
  const e=!x.envVersion && i===0?{...x,...item}:item;
  const rows=[['Construção',e.construction],['Piso',e.floor],['Iluminação',e.light],['Ventilação',e.vent],['Ruído (dB)',e.noise],['Máquinas',e.machines],['Descrição do Ambiente',e.description],['Descrição das atividades do ambiente',e.environmentActivities ?? e.activities],['Atividades dos colaboradores',e.activities],['Quantidade',e.count],['Colaboradores',e.workers],['Treinamentos',e.training],['Observações',e.notes],['Observações dos riscos',e.riskNotes],['Plano de ação',e.actionPlan],['EPI sugerido',e.suggestedPpe]];
  return `<section><h2>Ambiente ${i+1} · ${esc(e.name)}</h2><table>${rows.map(([k,v])=>`<tr><th>${k}</th><td>${esc(v||'—')}</td></tr>`).join('')}</table>${checklistSections.map(section=>inspectionReport(e,section)).join('')}<h3>Riscos</h3>${Object.entries(e.risks||{}).map(([k,entry])=>[k,normalizedRiskEntry(entry,k)]).map(([k,v])=>`<p>${esc(groupLabels[k] || k)}: ${(v.items||[]).map(item=>esc(item)+' — '+esc(v.exposures?.[item] || 'Exposição não informada')).join('<br>')} ${esc(v.note)}</p>`).join('')}<h3>Questionário</h3><table>${visitQuestions.map(([j,q])=>`<tr><td>${j+1}. ${esc(q)}</td><td>${esc(e.questionnaire?.[j]||'—')}</td></tr>`).join('')}</table><div class="photos" data-environment="${i+1}">${(e.photos||[]).map(src=>`<figure><img src="${esc(src)}"></figure>`).join('')}</div></section>`;
- }).join('');const reportHtml=`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Relatório de visita - Conformare Check</title><style>@page{size:A4;margin:14mm}body{font:11px Arial,sans-serif;color:#222}h1{text-align:center;font-size:18px;margin:0 0 4px;color:#174536}h2{font-size:13px;background:#e9efeb;padding:7px;margin:14px 0 6px}h3{font-size:11px;margin:8px 0 5px}p{margin:4px 0}table{width:100%;border-collapse:collapse;margin:5px 0 10px}td,th{border:1px solid #777;padding:5px;text-align:left;vertical-align:top}th{background:#f1f3f2}.ppe-option{display:inline-block;max-width:100%;overflow-wrap:anywhere;margin-right:.5em}.ppe-answer{width:3em;text-align:center}.ppe-notes{white-space:pre-wrap;overflow-wrap:anywhere}tr{break-inside:avoid}.answer{width:65px;text-align:center;font-weight:bold}.meta{display:grid;grid-template-columns:1fr 1fr;gap:4px;border:1px solid #777;padding:8px}.field{border-bottom:1px solid #bbb;padding:4px}.field b{display:inline-block;min-width:125px}.signature{margin-top:35px;text-align:right}.signline{display:inline-block;border-top:1px solid #333;padding:5px 30px}.pagebreak{page-break-before:always}.small{font-size:10px}.photos figure{display:inline-block;margin:0;text-align:center;break-inside:avoid}.photos img{display:block;width:110px;height:85px;object-fit:cover;margin:4px;border:1px solid #aaa}button{padding:8px 14px;background:#174536;color:#fff;border:0;border-radius:4px;margin:8px 0}@media print{button{display:none}}</style></head><body><img src="assets/logo-conformare-check.jpg" alt="Conformare Check" style="display:block;width:85px;max-width:40%;margin:0 auto 5px"><h1>Conformare Check — RELATÓRIO DE VISITA TÉCNICA</h1><p style="text-align:center">Inspecione. Identifique. Resolva. Evolua.</p><div class="meta"><div class="field"><b>DATA DA VISITA:</b> ${esc(x.date||'—')}</div><div class="field"><b>RESPONSÁVEL TÉCNICO:</b> ${esc(x.tech||'—')}</div><div class="field"><b>EMPRESA:</b> ${esc(x.company||'—')}</div><div class="field"><b>CNPJ:</b> ${esc(company.cnpj||'—')}</div><div class="field"><b>SETOR / UNIDADE:</b> ${esc(x.unit||'—')}</div><div class="field"><b>CONTATO:</b> ${esc(x.companyContact||'—')}</div><div class="field" style="grid-column:span 2"><b>OBJETIVO / OBSERVAÇÕES:</b> ${esc(x.objective||'—')}</div></div>${envs}<h2>CONCLUSÃO</h2><p>${esc(x.conclusion||'—')}</p><div class="signature"><p>${esc(x.companySigner||'Responsável pela empresa')}</p>${x.signature?`<img width="250" src="${esc(x.signature)}"><br>`:''}<div class="signline">Assinatura do responsável</div></div></body></html>`;
+ }).join('');const reportHtml=`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Relatório de visita - Conformare Check</title><style>@page{size:A4;margin:14mm}body{font:11px Arial,sans-serif;color:#222}h1{text-align:center;font-size:18px;margin:0 0 4px;color:#174536}h2{font-size:13px;background:#e9efeb;padding:7px;margin:14px 0 6px}h3{font-size:11px;margin:8px 0 5px}p{margin:4px 0}table{width:100%;border-collapse:collapse;margin:5px 0 10px}td,th{border:1px solid #777;padding:5px;text-align:left;vertical-align:top}th{background:#f1f3f2}.ppe-option{display:inline-block;max-width:100%;overflow-wrap:anywhere;margin-right:.5em}.ppe-answer{width:3em;text-align:center}.ppe-notes{white-space:pre-wrap;overflow-wrap:anywhere}tr{break-inside:avoid}.answer{width:65px;text-align:center;font-weight:bold}.meta{display:grid;grid-template-columns:1fr 1fr;gap:4px;border:1px solid #777;padding:8px}.field{border-bottom:1px solid #bbb;padding:4px}.field b{display:inline-block;min-width:125px}.signature{margin-top:35px;text-align:right}.signline{display:inline-block;border-top:1px solid #333;padding:5px 30px}.pagebreak{page-break-before:always}.small{font-size:10px}.photos figure{display:inline-block;margin:0;text-align:center;break-inside:avoid}.photos img{display:block;width:110px;height:85px;object-fit:cover;margin:4px;border:1px solid #aaa}button{padding:8px 14px;background:#174536;color:#fff;border:0;border-radius:4px;margin:8px 0}@media print{button{display:none}}</style></head><body><img src="assets/logo-conformare-check.jpg" alt="Conformare Check" style="display:block;width:85px;max-width:40%;margin:0 auto 5px"><h1>Conformare Check — RELATÓRIO DE VISITA TÉCNICA</h1><p style="text-align:center">Inspecione. Identifique. Resolva. Evolua.</p><div class="meta"><div class="field"><b>DATA DA VISITA:</b> ${esc(displayDate(x.date)||'—')}</div><div class="field"><b>RESPONSÁVEL TÉCNICO:</b> ${esc(fullName(x.tech)||'—')}</div><div class="field"><b>EMPRESA:</b> ${esc(x.company||'—')}</div><div class="field"><b>CNPJ:</b> ${esc(company.cnpj||'—')}</div><div class="field"><b>CONTATO:</b> ${esc(x.companyContact||'—')}</div><div class="field" style="grid-column:span 2"><b>OBJETIVO / OBSERVAÇÕES:</b> ${esc(x.objective||'—')}</div></div>${envs}<h2>CONCLUSÃO</h2><p>${esc(x.conclusion||'—')}</p><div class="signature"><p>${esc(x.companySigner||'Responsável pela empresa')}</p>${x.signature?`<img width="250" src="${esc(x.signature)}"><br>`:''}<div class="signline">Assinatura do responsável</div></div></body></html>`;
  const dialog=$('#reportPreview'), frame=document.createElement('iframe');
  frame.title='Relatório da inspeção';
  $('#reportPrint').disabled=true;
@@ -327,6 +378,7 @@ function printReport(id){let x=visibleInspections().find(i=>i.id===id);if(!x)ret
   if(!frame.isConnected)return;
   frame.contentDocument.querySelectorAll('.photos').forEach(group=>{
    group.querySelectorAll('img').forEach((img,i)=>img.after(photoDownloadButton(img,group.dataset.environment,i+1)));
+   addBatchButton(group,group.dataset.environment);
   });
   $('#reportPrint').disabled=false;
  };
