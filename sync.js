@@ -1,4 +1,21 @@
-const accounts = {Gabriel:'master', Marcia:'tech', Jhon:'tech'};
+const accountNames = new Map([['gabriel','Gabriel Brum'],['marcia','Marcia Daniela'],['jhon','Jhon Andrwill']]);
+function accountId(input){
+  const value=String(input ?? '').trim().toLowerCase().replace(/\s+/g,' ');
+  for(const [id,name] of accountNames)if(value===id || value===name.toLowerCase())return id;
+  return '';
+}
+function savedKey(id){
+  if(Object.hasOwn(state.verifiers || {},id))return id;
+  return Object.keys(state.verifiers || {}).find(key=>accountId(key)===id);
+}
+function saveCredential(id,digest,role,validated){
+  (state.verifiers ||= {})[id]=digest;
+  (state.roles ||= {})[id]=role;
+  (state.validated ||= {})[id]=validated;
+  for(const map of [state.verifiers,state.roles,state.validated]){
+    for(const key of Object.keys(map))if(key!==id && accountId(key)===id)delete map[key];
+  }
+}
 const cloud = { ...window.CS_SUPABASE };
 if (cloud.publishableKey?.startsWith('[')) cloud.publishableKey = '';
 let syncing = false, syncAgain = false, syncTimer;
@@ -21,22 +38,28 @@ async function verifier(name, password) {
 }
 async function login(event) {
   event.preventDefault();
-  const name = $('#techName').value, password = $('#techPin').value;
+  const name = accountId($('#techName').value), password = $('#techPin').value;
   try {
+    if(!name)throw new Error('Selecione um usuário da equipe ou digite seu login.');
+    const key=savedKey(name);
     const digest = await verifier(name,password);
-    let token = null, role = state.roles?.[name] || accounts[name];
+    let token = null, role = state.roles?.[key] || (name==='gabriel'?'master':'tech');
     if (cloud.publishableKey && navigator.onLine) {
       try {
         const session = await rpc('login',{username:name,pass:password});
         if (!session || typeof session.token !== 'string' || !['tech','master'].includes(session.role)) throw new Error('Credenciais recusadas.');
-        token=session.token; role=session.role; (state.roles ||= {})[name]=role;
+        token=session.token; role=session.role;
       }
       catch(error) { if (!(error instanceof TypeError || error.name === 'TimeoutError')) throw error; }
 
     }
-    if (!token && !((state.verifiers?.[name] === digest && (!cloud.publishableKey || state.validated?.[name])) || (!cloud.publishableKey && !state.verifiers?.[name] && password === '1234'))) throw new Error('Senha incorreta ou primeiro acesso requer conexão.');
-    if(token)(state.validated ||= {})[name]=true;
-    (state.verifiers ||= {})[name] = digest;
+    if(!token){
+      const matches=key && state.verifiers[key]===(key===name?digest:await verifier(key,password));
+      const localSetup=!cloud.publishableKey && !key && password==='1234';
+      if(!(matches && (!cloud.publishableKey || state.validated?.[key])) && !localSetup)
+        throw new Error('Senha incorreta ou primeiro acesso requer conexão.');
+    }
+    saveCredential(name,digest,role,Boolean(token || state.validated?.[key]));
     state.tech = {name,role,token};
     persist(); $('#techPin').value=''; $('#login').classList.add('hidden'); $('#app').classList.remove('hidden'); setTech(); synchronize();
   } catch(error) { toast(error.message); }
@@ -60,7 +83,7 @@ async function synchronize() {
     const sentDeletes=[];
     for(const [id,entry] of Object.entries(state.pending.deletions || {})){
       const actor=typeof entry==='string'?entry:entry.actor;
-      if(actor!==state.tech.name && state.tech.role!=='master')continue;
+      if(accountId(actor)!==accountId(state.tech.name) && state.tech.role!=='master')continue;
       const args={ticket:state.tech.token,inspection_id:id,inspection_owner:entry.owner || actor};
       if(await rpc('delete_inspection',args)!==true)throw new Error('Exclusão sem confirmação do servidor.');
       sentDeletes.push(id);
@@ -137,7 +160,8 @@ async function changePassword() {
       if(!state.tech.token) throw new Error('Entre online para alterar a senha.');
       await rpc('password',{ticket:state.tech.token,pass});
     }
-    state.verifiers[state.tech.name]=await verifier(state.tech.name,pass);
+    const id=accountId(state.tech.name);
+    saveCredential(id,await verifier(id,pass),state.tech.role,Boolean(cloud.publishableKey));
     persist(); $('#newPin').value=''; toast('Senha alterada');
   } catch(error) {toast(error.message);}
 }

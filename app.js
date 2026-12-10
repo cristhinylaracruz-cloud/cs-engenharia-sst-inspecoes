@@ -19,7 +19,7 @@ function persist(){try{localStorage.setItem(DB,JSON.stringify(state))}catch(erro
 function toast(t){let el=$('#toast');el.textContent=t;el.classList.add('show');setTimeout(()=>el.classList.remove('show'),2200)}
 function showPage(id){if(id!=="editor" && current){if(saveTimer)autoSave();current=null;}$$('.page').forEach(x=>x.classList.add('hidden'));$('#'+id).classList.remove('hidden');$$('.nav').forEach(x=>x.classList.toggle('active',x.dataset.page===id));if(id==='dashboard')renderDashboard();if(id==='inspections')renderInspections();if(id==='companies')renderCompanies()}
 function start(){load();state.pending ||= {};if(!state.migrated){state.tech=null;for(const table of ['companies','inspections'])for(const row of state[table]){row.id ||= crypto.randomUUID();(state.pending[table] ||= {})[row.id]=crypto.randomUUID()}state.migrated=true;persist()}synchronize();if(state.tech){$('#login').classList.add('hidden');$('#app').classList.remove('hidden');setTech()}else{$('#login').classList.remove('hidden')}}
-function fullName(name){return Array.from($('#techName').options).find(option=>option.value===name)?.textContent || name}
+function fullName(name){return accountNames.get(accountId(name)) || name}
 function displayDate(value){return (value||'').replace(/^(\d{4})-(\d{2})-(\d{2})$/, '$3/$2/$1')}
 function isoDate(value){
  const match=/^(\d{2})\/(\d{2})\/(\d{4})$/.exec(value);
