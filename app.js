@@ -122,6 +122,10 @@ function readQuestionnaire(){let a={};visitQuestions.forEach(([i])=>{let v=$(`[n
 function newInspection(){clearTimeout(saveTimer);envIndex=0;current={id:crypto.randomUUID(),status:'Rascunho',tech:state.tech.name,created:new Date().toISOString(),environments:[{id:crypto.randomUUID()}],risks:{}};photos=[];signatureData='';$('#inspectionForm').reset();$('#fDate').value=new Date().toLocaleDateString('pt-BR');$('#fEvaluator').value=fullName(state.tech.name);renderCompanies();renderEnvironments();renderQuestionnaire();renderRiskGroups();showPage('editor');step=0;loadEnvironment();showStep();autoSave()}
 function editInspection(id){clearTimeout(saveTimer);envIndex=0;current=structuredClone(visibleInspections().find(x=>x.id===id));if(!current)return;photos=current.photos||[];signatureData=current.signature||'';fillForm(current);renderEnvironments(current.environments);renderQuestionnaire(current.questionnaire||{});renderRiskGroups(current.risks);showPage('editor');step=0;loadEnvironment();showStep()}
 $('#newInspection2').onclick=newInspection;
+$('#backToInspections').onclick=()=>{
+  try{autoSave()}catch{return}
+  showPage('inspections');
+};
 function choiceRow(attribute,group,item,name,checked,value,choices){
   return `<div class="risk-row"><label class="checkline"><input type="checkbox" ${attribute}="${esc(group)}" value="${esc(item)}" ${checked?'checked':''}>${esc(item)}</label>
     <select class="row-options" id="${esc(name)}" aria-label="${attribute==='data-risk'?'Exposição':'Status'} — ${esc(item)}" ${checked?'':'hidden disabled'}>
@@ -233,7 +237,7 @@ function readRisks(){
 }
 const ppeTitle='3. Inspeção de Equipamentos de Proteção Individual (EPIs)';
 const supplyQuestion='São fornecidos EPIs aos trabalhadores?';
-const ppeItems=['Capacete','Óculos','Protetor facial','Protetor auditivo','Respirador/máscara','Luvas','Bota PVC','Bota de Couro','Avental/vestimenta','Cinturão','Outros'];
+const ppeItems=['Capacete','Óculos','Protetor facial','Protetor auditivo','Respirador/máscara','Luvas','Botina PVC','Botina de Couro','Avental/vestimenta','Cinturão','Outros'];
 const ppeChecks=['EPIs adequados aos riscos identificados','Condições de conservação e higiene adequadas','CA válido, quando aplicável','Registro de entrega/controle disponível','Uso efetivo pelos trabalhadores','Orientação/treinamento para uso, guarda e conservação'];
 const supplyAnswers=['Sim','Não','Não se aplica'];
 const ppeAnswers=['Sim','Não','N/A'];
@@ -246,8 +250,12 @@ const checklistSections=[
     items:['Proibição','Alerta','Obrigação/uso de EPI','Incêndio','Emergência/rota de fuga','Produtos químicos','Máquinas','Tráfego de veículos/pedestres','Sinalização de piso','Outros'],
     checks:['Sinalização visível, legível e em bom estado','Placas compatíveis com os perigos existentes','Rotas de fuga e saídas identificadas e desobstruídas','Equipamentos de emergência identificados','Sinalização de piso/áreas de circulação adequada']}
 ];
+const legacyBootNames=new Map([['Bota PVC','Botina PVC'],['Bota de Couro','Botina de Couro']]);
 function inspectionValues(e,section){
   const saved={...e[section.key]};
+  if(section.key==='ppeInspection' && Array.isArray(saved.observed)){
+    saved.observed=[...new Set(saved.observed.map(item=>legacyBootNames.get(item) ?? item))];
+  }
   if(section.key==='ppeInspection' && saved.observed?.includes('Calçado'))saved.notes=[saved.notes||e.ppe,'Registro anterior: Calçado'].filter(Boolean).join('\n');
   if(saved.legacyReviewed)return saved;
   const previous=Object.entries(e.safetyItems?.[section.legacy]||{}).map(([item,status])=>[item,status].filter(Boolean).join(' — '));
