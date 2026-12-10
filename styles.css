@@ -67,3 +67,6 @@ input, select, textarea, .environment-tools > * { min-width: 0; }
 .editor-toolbar button{display:grid;place-items:center;width:44px;height:44px;padding:0;font-size:20px;line-height:1}
 
 .notes-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}.notes-heading .dictate{min-height:32px;padding:4px 10px;font-size:12px}.dictation-preview{color:var(--muted)}.dictation-preview:empty{display:none}
+
+.worker-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.5fr) auto;align-items:start;gap:8px;margin-bottom:12px}.worker-row button{align-self:center}
+@media(max-width:700px){.worker-row{grid-template-columns:minmax(0,1fr);padding-bottom:12px;border-bottom:1px solid var(--line)}.worker-row button{justify-self:start}}
