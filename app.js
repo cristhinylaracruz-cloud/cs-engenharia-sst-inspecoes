@@ -87,7 +87,7 @@ $('#fDate').addEventListener('input',event=>{
  input.value=[digits.slice(0,2),digits.slice(2,4),digits.slice(4)].filter(Boolean).join('/');
 });
 function setTech(){let n=fullName(state.tech.name);$('#role').textContent=state.tech.role==='master'?'Chefe / master':'Técnico';$('#profileName').textContent=n;$('#helloName').textContent=n;$('#avatar').textContent=n[0].toUpperCase();renderDashboard()}
-$('#loginForm').onsubmit=login;$('#changePin').onclick=changePassword;
+$('#loginForm').onsubmit=login;
 $('#logout').onclick=()=>{if(saveTimer && current)autoSave();state.tech=null;persist();location.reload()};
 $$('.nav').forEach(b=>b.onclick=()=>showPage(b.dataset.page));$$('[data-goto]').forEach(b=>b.onclick=()=>showPage(b.dataset.goto));
 function renderDashboard(){let a=visibleInspections();$('#totalCount').textContent=a.length;$('#draftCount').textContent=a.filter(x=>x.status!=='Finalizada').length;$('#doneCount').textContent=a.filter(x=>x.status==='Finalizada').length;let recent=a.slice(-4).reverse();$('#recentList').innerHTML=recent.length?recent.map(row=>itemHTML(row)).join(''):'<div class="empty">Nenhuma inspeção cadastrada. Comece criando uma nova.</div>'}

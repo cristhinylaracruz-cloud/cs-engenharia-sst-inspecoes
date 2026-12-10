@@ -153,19 +153,6 @@ async function synchronize() {
     if(syncAgain){syncAgain=false;clearTimeout(syncTimer);syncTimer=setTimeout(synchronize,0);}
   }
 }
-async function changePassword() {
-  const pass=$('#newPin').value;
-  if(pass.length<4) return toast('Use pelo menos quatro caracteres.');
-  try {
-    if(cloud.publishableKey) {
-      if(!state.tech.token) throw new Error('Entre online para alterar a senha.');
-      await rpc('password',{ticket:state.tech.token,pass});
-    }
-    const id=accountId(state.tech.name);
-    saveCredential(id,await verifier(id,pass),state.tech.role,Boolean(cloud.publishableKey));
-    persist(); $('#newPin').value=''; toast('Senha alterada');
-  } catch(error) {toast(error.message);}
-}
 window.addEventListener('online',synchronize);
 window.addEventListener('offline',()=>statusText('Offline · dados locais'));
 setInterval(()=>{if(!document.hidden)synchronize()},30000);
