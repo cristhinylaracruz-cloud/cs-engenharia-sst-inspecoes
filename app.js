@@ -80,7 +80,7 @@ function choiceRow(attribute,group,item,name,checked,value,choices){
 function selectedStatus(input){
   return input.closest('.risk-row').querySelector('.row-options').value;
 }
-function renderEnvironments(items=current?.environments||[{}]){$('#environments').innerHTML=items.map((e,i)=>`<div class="environment"><h3>Ambiente ${i+1}</h3><div class="form-grid"><label>Nome do ambiente<input data-env="name" value="${esc(e.name||'')}" placeholder="Ex.: Produção / Lavagem"></label><label>Tipo de construção<select data-env="construction"><option value="">Selecione</option>${['Alvenaria','Pré-moldado','Madeira','Drywall','Estrutura metálica','Gesso','PVC','Outro'].map(v=>`<option ${e.construction===v?'selected':''}>${v}</option>`).join('')}</select></label><label>Iluminação<select data-env="light"><option value="">Selecione</option>${['Natural','Natural aberto','Fluorescente','LED','Econômica','Outra'].map(v=>`<option ${e.light===v?'selected':''}>${v}</option>`).join('')}</select></label><label>Ventilação<select data-env="vent"><option value="">Selecione</option>${['Natural','Ar-condicionado','Exaustor / insuflador','Ventilador','Climatizador','Outra'].map(v=>`<option ${e.vent===v?'selected':''}>${v}</option>`).join('')}</select></label><label>Piso<input data-env="floor" value="${esc(e.floor||'')}" placeholder="Ex.: cerâmica, concreto"></label><label>Ruído (dB)<input data-env="noise" type="number" step="0.1" value="${esc(e.noise||'')}"></label><label class="span2">Descrição do Ambiente<textarea data-env="description" rows="2">${esc(e.description)}</textarea></label><label class="span2">Descrição das atividades do ambiente<textarea data-env="environmentActivities" rows="2">${esc(e.environmentActivities ?? e.activities)}</textarea></label><label class="span2">Máquinas e equipamentos<textarea data-env="machines" rows="2">${esc(e.machines||'')}</textarea></label><label class="span2">Observações<textarea data-env="notes" rows="2">${esc(e.notes||'')}</textarea></label></div></div>`).join('')}
+function renderEnvironments(items=current?.environments||[{}]){$('#environments').innerHTML=items.map((e,i)=>`<div class="environment"><h3>Ambiente ${i+1}</h3><div class="form-grid"><label>Nome do Ambiente<input data-env="name" value="${esc(e.name||'')}" placeholder="Ex.: Produção / Lavagem"></label><label>Tipo de Construção<select data-env="construction"><option value="">Selecione</option>${['Alvenaria','Pré-moldado','Madeira','Drywall','Estrutura metálica','Gesso','PVC','Outro'].map(v=>`<option ${e.construction===v?'selected':''}>${v}</option>`).join('')}</select></label><label>Iluminação<select data-env="light"><option value="">Selecione</option>${['Natural','Natural aberto','Fluorescente','LED','Econômica','Outra'].map(v=>`<option ${e.light===v?'selected':''}>${v}</option>`).join('')}</select></label><label>Ventilação<select data-env="vent"><option value="">Selecione</option>${['Natural','Ar-condicionado','Exaustor / insuflador','Ventilador','Climatizador','Outra'].map(v=>`<option ${e.vent===v?'selected':''}>${v}</option>`).join('')}</select></label><label>Piso<input data-env="floor" value="${esc(e.floor||'')}" placeholder="Ex.: cerâmica, concreto"></label><label>Ruído (DB)<input data-env="noise" type="number" step="0.1" value="${esc(e.noise||'')}"></label><label class="span2">Descrição do Ambiente<textarea data-env="description" rows="2">${esc(e.description)}</textarea></label><label class="span2">Descrição das atividades do ambiente<textarea data-env="environmentActivities" rows="2">${esc(e.environmentActivities ?? e.activities)}</textarea></label><label class="span2">Máquinas e equipamentos<textarea data-env="machines" rows="2">${esc(e.machines||'')}</textarea></label><label class="span2">Observações<textarea data-env="notes" rows="2">${esc(e.notes||'')}</textarea></label></div></div>`).join('')}
 $('#addEnvironment').onclick=()=>{
   autoSave();
   envIndex=current.environments.push({id:crypto.randomUUID()})-1;
@@ -103,12 +103,12 @@ $('#deleteEnvironment').onclick=()=>{
   renderEnvironments();
   loadEnvironment();
   autoSave();
-  $('#envSelect').focus();
+  $('#addEnvironment').focus();
 };
 let envIndex=0;function readEnvironments(){return $$('.environment').map((el,index)=>{let o={...current.environments[index]};el.querySelectorAll('[data-env]').forEach(i=>o[i.dataset.env]=i.value);
   return o})}
 const groupLabels={
-  'Físicos':'Risco físico','Químicos':'Risco Químico','Biológicos':'Risco Biológico',
+  'Físicos':'Risco Físico','Químicos':'Risco Químico','Biológicos':'Risco Biológico',
   'Ergonômicos':'Riscos Ergonômicos','Acidentes':'Riscos de Acidentes'
 };
 const legacyRiskLabels=new Map([
@@ -179,18 +179,18 @@ function readRisks(){
   }
   return risks;
 }
-const ppeTitle='3. INSPEÇÃO DE EQUIPAMENTOS DE PROTEÇÃO INDIVIDUAL (EPIs)';
+const ppeTitle='3. Inspeção de Equipamentos de Proteção Individual (EPIs)';
 const supplyQuestion='São fornecidos EPIs aos trabalhadores?';
 const ppeItems=['Capacete','Óculos','Protetor facial','Protetor auditivo','Respirador/máscara','Luvas','Bota PVC','Bota de Couro','Avental/vestimenta','Cinturão','Outros'];
 const ppeChecks=['EPIs adequados aos riscos identificados','Condições de conservação e higiene adequadas','CA válido, quando aplicável','Registro de entrega/controle disponível','Uso efetivo pelos trabalhadores','Orientação/treinamento para uso, guarda e conservação'];
 const supplyAnswers=['Sim','Não','Não se aplica'];
 const ppeAnswers=['Sim','Não','N/A'];
 const checklistSections=[
-  {key:'ppeInspection',title:ppeTitle,question:supplyQuestion,label:'EPIs observados',items:ppeItems,checks:ppeChecks,legacy:'ppePoint'},
-  {key:'extinguisherInspection',title:'4. INSPEÇÃO DE EXTINTORES DE INCÊNDIO',question:'Existem extintores neste ambiente?',label:'Tipo',legacy:'fireExtinguishers',
+  {key:'ppeInspection',title:ppeTitle,question:supplyQuestion,label:'EPIs Observados',items:ppeItems,checks:ppeChecks,legacy:'ppePoint'},
+  {key:'extinguisherInspection',title:'4. Inspeção de Extintores de Incêndio',question:'Existem extintores neste ambiente?',label:'Tipo',legacy:'fireExtinguishers',
     items:['Água','PQS','CO₂','Espuma','Outro'],
     checks:['Acesso desobstruído e equipamento visível','Sinalização e identificação adequadas','Instalação/suporte em boas condições','Lacre, manômetro (quando aplicável) e estado geral adequados','Inspeção/manutenção dentro do prazo aplicável','Tipo/capacidade compatíveis com os riscos e classe de incêndio']},
-  {key:'signInspection',title:'5. INSPEÇÃO DE PLACAS E SINALIZAÇÃO DE SEGURANÇA',question:'Existem placas/sinalizações neste ambiente?',label:'Tipos',legacy:'signs',
+  {key:'signInspection',title:'5. Inspeção de Placas e Sinalização de Segurança',question:'Existem placas/sinalizações neste ambiente?',label:'Tipos',legacy:'signs',
     items:['Proibição','Alerta','Obrigação/uso de EPI','Incêndio','Emergência/rota de fuga','Produtos químicos','Máquinas','Tráfego de veículos/pedestres','Sinalização de piso','Outros'],
     checks:['Sinalização visível, legível e em bom estado','Placas compatíveis com os perigos existentes','Rotas de fuga e saídas identificadas e desobstruídas','Equipamentos de emergência identificados','Sinalização de piso/áreas de circulação adequada']}
 ];
@@ -260,6 +260,7 @@ function loadEnvironment(){
   renderEnvironmentChecklists(e);renderQuestionnaire(e.questionnaire);renderRiskGroups(e.risks);photos=e.photos||[];renderPhotoPreview();
   $('#envSelect').innerHTML=current.environments.map((item,i)=>`<option value="${i}">${i+1}. ${esc(item.name||'Ambiente')}</option>`).join('');
   $('#envSelect').value=envIndex;
+  updateEnvironmentControls();
   $('#deleteEnvironment').disabled=current.environments.length<=1;
   $$('.environment').forEach((el,i)=>el.classList.toggle('hidden',i!==envIndex));
 }
@@ -274,7 +275,13 @@ function collect(){
 function autoSave(){clearTimeout(saveTimer);saveTimer=null;if(!current)return;$('#saveState').textContent='● Salvando...';$('#saveState').classList.add('saving');Object.assign(current,collect(),{updated:new Date().toISOString()});let idx=state.inspections.findIndex(x=>x.id===current.id);if(idx<0)state.inspections.push(current);else state.inspections[idx]=current;mark('inspections',current);setTimeout(()=>{$('#saveState').textContent='● Salvo neste dispositivo';$('#saveState').classList.remove('saving')},250)}
 let saveTimer;$('#inspectionForm').addEventListener('input',()=>{clearTimeout(saveTimer);saveTimer=setTimeout(autoSave,350)});$('#inspectionForm').addEventListener('change',()=>{clearTimeout(saveTimer);saveTimer=setTimeout(autoSave,200)});
 function fillForm(x){ids.forEach((id,i)=>$('#'+id).value=(id==='fDate'?displayDate(x.date):id==='fEvaluator'?fullName(x.evaluator):x[fields[i]])??'');renderCompanies();$('#fCompany').value=x.company||'';renderPhotoPreview();drawSignature()}
-function showStep(){ $$('.step').forEach((p,i)=>p.classList.toggle('hidden',i!==step));$$('#stepTabs button').forEach((b,i)=>b.classList.toggle('selected',i===step));$('#stepCount').textContent=`Etapa ${step+1} de 5`;$(`#prevStep`).disabled=step===0;$('#nextStep').classList.toggle('hidden',step===4);$('#finishInspection').classList.toggle('hidden',step!==4)}
+function updateEnvironmentControls(){
+ const environments=current.environments;
+ $('#environmentPicker').classList.toggle('hidden',environments.length<2 || step<1 || step>3);
+ const name=environments[envIndex].name;
+ $('#managedEnvironment').textContent='Ambiente '+(envIndex+1)+(name?' · '+name:'');
+}
+function showStep(){updateEnvironmentControls(); $$('.step').forEach((p,i)=>p.classList.toggle('hidden',i!==step));$$('#stepTabs button').forEach((b,i)=>b.classList.toggle('selected',i===step));$('#stepCount').textContent=`Etapa ${step+1} de 5`;$(`#prevStep`).disabled=step===0;$('#nextStep').classList.toggle('hidden',step===4);$('#finishInspection').classList.toggle('hidden',step!==4)}
 $$('#stepTabs button').forEach(b=>b.onclick=()=>{autoSave();step=+b.dataset.step;showStep()});$('#prevStep').onclick=()=>{autoSave();step=Math.max(0,step-1);showStep()};$('#nextStep').onclick=()=>{autoSave();step=Math.min(4,step+1);showStep()};
 $('#finishInspection').onclick=()=>{if(!isoDate($('#fDate').value)){step=0;showStep();$('#fDate').focus();toast('Informe uma data válida em dd/mm/aaaa');return}if(!$('#fConfirm').checked){toast('Confirme a revisão antes de finalizar');return}autoSave();current.status='Finalizada';current.finished=new Date().toISOString();mark('inspections',current);toast('Inspeção finalizada neste dispositivo');showPage('inspections')};
 async function compressImage(fileOrBlob){const url=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=reject;r.readAsDataURL(fileOrBlob)});const img=await new Promise((resolve,reject)=>{const im=new Image();im.onload=()=>resolve(im);im.onerror=reject;im.src=url});const max=1440,scale=Math.min(1,max/Math.max(img.width,img.height));const c=document.createElement('canvas');c.width=Math.round(img.width*scale);c.height=Math.round(img.height*scale);c.getContext('2d').drawImage(img,0,0,c.width,c.height);return c.toDataURL('image/jpeg',.78)}
@@ -333,7 +340,7 @@ function photoArchive(files){
 function photoDownloadButton(img,environment,number,group){
  const doc=img.ownerDocument, button=doc.createElement('button');
  button.type='button';button.className='download-photo secondary';
- button.textContent=group?'Baixar todas as fotos (.tar)':'Baixar foto';
+ button.textContent=group?'Baixar Todas as Fotos (.tar)':'Baixar Foto';
  button.setAttribute('aria-label',button.textContent+' · Ambiente '+environment+(group?'':' · Foto '+number));
  button.onclick=async()=>{
   button.disabled=true;

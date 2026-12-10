@@ -57,3 +57,5 @@ input, select, textarea, .environment-tools > * { min-width: 0; }
 .photo-thumb{height:auto}.photo-thumb img{display:block;height:96px}.photo-thumb .download-photo{width:100%;padding:5px 2px;margin-top:4px;font-size:12px}
 
 @media print{.download-photo{display:none!important}}
+
+#environmentPicker{max-width:22rem}
