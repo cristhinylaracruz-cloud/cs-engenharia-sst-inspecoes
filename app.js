@@ -129,32 +129,59 @@ function inspectionCompany(x){
  return x.companySnapshot || (state.companyHistory||[]).find(c=>c.name===x.company && (!x.companyId || c.id===x.companyId)) ||
   state.companies.find(c=>x.companyId?c.id===x.companyId:c.name===x.company);
 }
-function renderCompanyPicker(){
- const select=$('#fCompany'), matches=matchingCompanies($('#inspectionCompanyFilter').value);
- const saved=current?.company;
- const record=current && inspectionCompany(current);
- select.replaceChildren(new Option('Selecione ou cadastre uma empresa',''));
- for(const c of matches)select.add(new Option(c.name+(c.cnpj?' · '+c.cnpj:''),c.id));
- if(saved){
-  const id=record?.id || 'historical';
-  if(!matches.some(c=>c.id===id))select.add(new Option(saved,id));
-  select.value=id;
- }
+const companyInput=$('#fCompany'), companyOptions=$('#companyOptions');
+let companyQuery='', activeCompany=-1;
+function closeCompanyPicker(){
+ companyOptions.hidden=true;
+ companyInput.setAttribute('aria-expanded','false');
+ companyInput.removeAttribute('aria-activedescendant');
+ companyInput.value=current?.company||'';
 }
+function renderCompanyPicker(){
+ if(companyOptions.hidden){companyInput.value=current?.company||'';return}
+ const matches=matchingCompanies(companyQuery);
+ const options=matches.map(c=>[c.id,[c.name,c.cnpj,c.address].filter(Boolean).join(' · ')]);
+ if(!companyQuery && current?.company)options.push(['','Limpar seleção']);
+ companyOptions.innerHTML=options.map(([id,label],i)=>`<div role="option" aria-selected="false" id="company-option-${i}" data-company-id="${esc(id)}">${esc(label)}</div>`).join('') || '<div role="presentation">Nenhuma empresa encontrada.</div>';
+ activeCompany=-1;companyInput.removeAttribute('aria-activedescendant');
+}
+function openCompanyPicker(query){
+ companyQuery=query;companyOptions.hidden=false;companyInput.setAttribute('aria-expanded','true');renderCompanyPicker();
+}
+function chooseCompany(row){
+ current.company=row?.name||'';current.companyId=row?.id||'';current.companySnapshot=row?{...row}:null;
+ closeCompanyPicker();autoSave();
+}
+function chooseCompanyOption(option){
+ const id=option.dataset.companyId;
+ const row=state.companies.find(c=>c.id===id);
+ if(!id || row)chooseCompany(row);
+}
+companyInput.onfocus=()=>{companyInput.select();openCompanyPicker('')};
+companyInput.onclick=()=>{if(companyOptions.hidden){companyInput.select();openCompanyPicker('')}};
+companyInput.onblur=closeCompanyPicker;
+companyInput.oninput=e=>{e.stopPropagation();openCompanyPicker(companyInput.value)};
+companyOptions.onmousedown=e=>e.preventDefault();
+companyOptions.onclick=e=>{const option=e.target.closest('[data-company-id]');if(option)chooseCompanyOption(option)};
+companyInput.onkeydown=e=>{
+ if(e.isComposing)return;
+ if(e.key==='Escape'){e.preventDefault();closeCompanyPicker();return}
+ if(!['ArrowDown','ArrowUp','Enter'].includes(e.key))return;
+ e.preventDefault();
+ if(companyOptions.hidden)openCompanyPicker('');
+ const options=companyOptions.querySelectorAll('[role="option"]');
+ if(!options.length)return;
+ if(e.key==='Enter'){chooseCompanyOption(options[Math.max(0,activeCompany)]);return}
+ activeCompany=e.key==='ArrowDown'?(activeCompany+1)%options.length:(activeCompany<=0?options.length-1:activeCompany-1);
+ options.forEach((el,i)=>el.setAttribute('aria-selected',String(i===activeCompany)));
+ const active=options[activeCompany];companyInput.setAttribute('aria-activedescendant',active.id);active.scrollIntoView({block:'nearest'});
+};
 function renderCompanyList(){
  const rows=matchingCompanies($('#companyFilter').value);
  $('#companyList').innerHTML=rows.map(c=>`<div class="list-item"><div><b>${esc(c.name)}</b><small>${esc(c.cnpj||'CNPJ não informado')} · ${esc(c.address||'')}</small></div><div class="item-actions"><button class="secondary" data-company-edit="${esc(c.id)}">Editar</button><button class="secondary" data-company-delete="${esc(c.id)}">Apagar</button></div></div>`).join('') || '<p>Nenhuma empresa encontrada.</p>';
 }
 function renderCompanies(){renderCompanyList();renderCompanyPicker()}
 $('#companyFilter').oninput=renderCompanyList;
-$('#inspectionCompanyFilter').oninput=e=>{e.stopPropagation();renderCompanyPicker()};
-$('#fCompany').onchange=()=>{
- const row=state.companies.find(c=>c.id===$('#fCompany').value);
- if(row || !$('#fCompany').value){
-  current.company=row?.name||'';current.companyId=row?.id||'';current.companySnapshot=row?{...row}:null;
-  autoSave();
- }
-};
 function resetCompanyForm(){
  editingCompany='';returnInspection='';$('#companyForm').reset();$('#cancelCompany').classList.add('hidden');
 }
@@ -165,7 +192,7 @@ $('#registerCompany').onclick=()=>{
 function closeCompanyForm(row){
  const id=returnInspection;resetCompanyForm();renderCompanies();
  if(id && visibleInspections().some(x=>x.id===id)){
-  editInspection(id);if(row){$('#fCompany').value=row.id;$('#fCompany').onchange()}
+  editInspection(id);if(row)chooseCompany(row)
  }
 }
 $('#cancelCompany').onclick=()=>closeCompanyForm();
@@ -538,7 +565,7 @@ function collect(){
 }
 function autoSave(){clearTimeout(saveTimer);saveTimer=null;if(!current)return;$('#saveState').textContent='• Salvando...';$('#saveState').classList.add('saving');Object.assign(current,collect(),{updated:new Date().toISOString()});let idx=state.inspections.findIndex(x=>x.id===current.id);if(idx<0)state.inspections.push(current);else state.inspections[idx]=current;mark('inspections',current);setTimeout(()=>{$('#saveState').textContent='• Salvo neste dispositivo';$('#saveState').classList.remove('saving')},250)}
 let saveTimer;$('#inspectionForm').addEventListener('input',()=>{clearTimeout(saveTimer);saveTimer=setTimeout(autoSave,350)});$('#inspectionForm').addEventListener('change',()=>{clearTimeout(saveTimer);saveTimer=setTimeout(autoSave,200)});
-function fillForm(x){ids.forEach((id,i)=>$('#'+id).value=(id==='fDate'?displayDate(x.date):id==='fEvaluator'?fullName(x.evaluator):x[fields[i]])??'');$('#inspectionCompanyFilter').value='';renderCompanies();renderPhotoPreview();drawSignature()}
+function fillForm(x){ids.forEach((id,i)=>$('#'+id).value=(id==='fDate'?displayDate(x.date):id==='fEvaluator'?fullName(x.evaluator):x[fields[i]])??'');closeCompanyPicker();renderCompanies();renderPhotoPreview();drawSignature()}
 function updateEnvironmentControls(){
  const environments=current.environments;
  $('#environmentPicker').classList.toggle('hidden',step<1 || step>4);

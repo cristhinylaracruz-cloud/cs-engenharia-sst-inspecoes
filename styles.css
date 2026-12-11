@@ -75,3 +75,5 @@ input, select, textarea, .environment-tools > * { min-width: 0; }
 #trainingResults{flex-direction:column;flex-wrap:nowrap;max-height:13rem;overflow-y:auto}
 #trainingResults button{padding:.45rem .7rem}
 .training-options:empty{display:none}
+
+.company-picker{position:relative}.company-picker input{margin-top:7px}#companyOptions{position:absolute;z-index:5;width:100%;max-height:14rem;overflow:auto;background:white;border:1px solid var(--line);border-radius:8px;box-shadow:0 4px 12px #0002}#companyOptions>div{padding:.65rem;overflow-wrap:anywhere}#companyOptions [role=option]{cursor:pointer}#companyOptions [role=option]:hover,#companyOptions [aria-selected=true]{background:var(--mint)}
