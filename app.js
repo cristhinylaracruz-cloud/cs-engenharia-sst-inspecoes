@@ -32,7 +32,7 @@ function openPhotoDatabase(){
 async function storePhoto(data){
  if(!data.startsWith('data:image/') || photoKeys.has(data))return;
  const db=await openPhotoDatabase();
- const key='local-photo:'+crypto.randomUUID();
+ const key='local-photo:'+createUUID();
  await new Promise((resolve,reject)=>{
   const tx=db.transaction('images','readwrite');
   tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error);
@@ -70,7 +70,7 @@ async function start(){
   catch{toast('As fotos anteriores continuam no armazenamento local.')}
  }
  storageReady=true;
- state.pending ||= {};if(!state.migrated){state.tech=null;for(const table of ['companies','inspections'])for(const row of state[table]){row.id ||= crypto.randomUUID();(state.pending[table] ||= {})[row.id]=crypto.randomUUID()}state.migrated=true;persist()}synchronize();if(state.tech){$('#login').classList.add('hidden');$('#app').classList.remove('hidden');setTech()}else{$('#login').classList.remove('hidden')}}
+ state.pending ||= {};if(!state.migrated){state.tech=null;for(const table of ['companies','inspections'])for(const row of state[table]){row.id ||= createUUID();(state.pending[table] ||= {})[row.id]=createUUID()}state.migrated=true;persist()}synchronize();if(state.tech){$('#login').classList.add('hidden');$('#app').classList.remove('hidden');setTech()}else{$('#login').classList.remove('hidden')}}
 function fullName(name){return accountNames.get(accountId(name)) || name}
 function displayDate(value){return (value||'').replace(/^(\d{4})-(\d{2})-(\d{2})$/, '$3/$2/$1')}
 function isoDate(value){
@@ -219,14 +219,14 @@ $('#companyForm').onsubmit=e=>{
  e.preventDefault();const name=$('#companyName').value.trim();if(!name)return;
  let row=state.companies.find(c=>c.id===editingCompany);
  if(editingCompany && !row){toast('Esta empresa foi apagada.');closeCompanyForm();return}
- if(row){if(row.name!==name)rememberCompany(row)}else{row={id:crypto.randomUUID()};state.companies.push(row)}
+ if(row){if(row.name!==name)rememberCompany(row)}else{row={id:createUUID()};state.companies.push(row)}
  Object.assign(row,{name,cnpj:$('#companyCnpj').value.trim(),address:$('#companyAddress').value.trim()});
  mark('companies',row);closeCompanyForm(row);toast('Empresa salva neste dispositivo');
 };
 function renderQuestionnaire(saved={}){$('#visitQuestionnaire').innerHTML=visitQuestions.map(([i,q],index)=>`<div class="question-row"><span>${index+1}. ${esc(q)}</span><div class="answer-options"><label><input type="radio" name="question_${i}" value="Sim" ${(saved[i]==='Sim')?'checked':''}> Sim</label><label><input type="radio" name="question_${i}" value="Não" ${(saved[i]==='Não')?'checked':''}> Não</label><label><input type="radio" name="question_${i}" value="N/A" ${(saved[i]==='N/A')?'checked':''}> N/A</label></div></div>`).join('')}
 function readQuestionnaire(){let a={};visitQuestions.forEach(([i])=>{let v=$(`[name=\"question_${i}\"]:checked`);if(v)a[i]=v.value});return a}
-function newInspection(){clearTimeout(saveTimer);envIndex=0;current={id:crypto.randomUUID(),status:'Rascunho',tech:state.tech.name,created:new Date().toISOString(),environments:[{id:crypto.randomUUID()}],risks:{}};photos=[];signatureData='';$('#inspectionForm').reset();$('#fDate').value=new Date().toLocaleDateString('pt-BR');$('#fEvaluator').value=fullName(state.tech.name);renderCompanies();renderEnvironments();renderQuestionnaire();renderRiskGroups();showPage('editor');step=0;loadEnvironment();showStep();autoSave()}
-function editInspection(id){clearTimeout(saveTimer);envIndex=0;current=structuredClone(visibleInspections().find(x=>x.id===id));if(!current)return;photos=current.photos||[];signatureData=current.signature||'';fillForm(current);renderEnvironments(current.environments);renderQuestionnaire(current.questionnaire||{});renderRiskGroups(current.risks);showPage('editor');step=0;loadEnvironment();showStep()}
+function newInspection(){clearTimeout(saveTimer);envIndex=0;current={id:createUUID(),status:'Rascunho',tech:state.tech.name,created:new Date().toISOString(),environments:[{id:createUUID()}],risks:{}};photos=[];signatureData='';$('#inspectionForm').reset();$('#fDate').value=new Date().toLocaleDateString('pt-BR');$('#fEvaluator').value=fullName(state.tech.name);renderCompanies();renderEnvironments();renderQuestionnaire();renderRiskGroups();showPage('editor');step=0;loadEnvironment();showStep();autoSave()}
+function editInspection(id){clearTimeout(saveTimer);envIndex=0;current=cloneRecord(visibleInspections().find(x=>x.id===id));if(!current)return;photos=current.photos||[];signatureData=current.signature||'';fillForm(current);renderEnvironments(current.environments);renderQuestionnaire(current.questionnaire||{});renderRiskGroups(current.risks);showPage('editor');step=0;loadEnvironment();showStep()}
 $('#newInspection2').onclick=newInspection;
 $('#backToInspections').onclick=()=>{
   try{autoSave()}catch{return}
@@ -249,7 +249,7 @@ function gheLabel(index,name){
 function renderEnvironments(items=current?.environments||[{}]){cancelDictation();$('#environments').innerHTML=items.map((e,i)=>`<div class="environment"><h3>${esc(gheLabel(i,e.name))}</h3><div class="form-grid"><label>Nome do GHE<input data-dictation data-env="name" value="${esc(e.name||'')}" placeholder="Ex.: Produção / Lavagem"></label><label>Tipo de Construção<select data-env="construction"><option value="">Selecione</option>${['Alvenaria','Pré-moldado','Madeira','Drywall','Estrutura metálica','Gesso','PVC','Outro'].map(v=>`<option ${e.construction===v?'selected':''}>${v}</option>`).join('')}</select></label><label>Iluminação<select data-env="light"><option value="">Selecione</option>${['Natural','Natural aberto','Fluorescente','LED','Econômica','Outra'].map(v=>`<option ${e.light===v?'selected':''}>${v}</option>`).join('')}</select></label><label>Ventilação<select data-env="vent"><option value="">Selecione</option>${['Natural','Ar-condicionado','Exaustor / insuflador','Ventilador','Climatizador','Outra'].map(v=>`<option ${e.vent===v?'selected':''}>${v}</option>`).join('')}</select></label><label>Piso<input data-env="floor" value="${esc(e.floor||'')}" placeholder="Ex.: cerâmica, concreto"></label><label>Ruído (dB)<input data-env="noise" type="number" step="0.1" value="${esc(e.noise||'')}"></label><label>Lux<input type="text" data-env="lux" value="${esc(e.lux ?? '')}"></label><label class="span2">Descrição do GHE<textarea data-dictation data-env="description" rows="2">${esc(e.description)}</textarea></label><label class="span2">Descrição das atividades do GHE<textarea data-dictation data-env="environmentActivities" rows="2">${esc(e.environmentActivities ?? e.activities)}</textarea></label><label class="span2">Máquinas e equipamentos<textarea data-env="machines" rows="2">${esc(e.machines||'')}</textarea></label><label class="span2">Observações<textarea data-dictation data-env="notes" rows="2">${esc(e.notes||'')}</textarea></label></div></div>`).join('')}
 $('#addEnvironment').onclick=()=>{
   autoSave();
-  envIndex=current.environments.push({id:crypto.randomUUID()})-1;
+  envIndex=current.environments.push({id:createUUID()})-1;
   step=1;
   renderEnvironments();
   loadEnvironment();
@@ -382,13 +382,14 @@ function renderEnvironmentChecklists(e){
     return `<section id="${key}" class="inspection-checklist"><h2>${title}</h2>
       ${ppeChoice(key+'Supply',question,supplyAnswers,p.supply==='N/A'?'Não se aplica':p.supply)}
       <fieldset><legend>${label}</legend><div class="answer-options">${items.map(v=>`<label><input type="checkbox" value="${v}" ${observed.includes(v)?'checked':''}> ${v}</label>`).join('')}</div>
-      <label class="${observed.includes(items.at(-1))?'':'hidden'}">Especifique<input data-other value="${esc(p.other)}"></label></fieldset>
+      <label class="${observed.includes(items[items.length-1])?'':'hidden'}">Especifique<input data-other value="${esc(p.other)}"></label></fieldset>
       <h3>Verificação</h3>${checks.map((q,i)=>ppeChoice(key+'Check'+i,q,ppeAnswers,p.checks?.[q])).join('')}
       <label class="block-label">Observações<textarea data-dictation rows="2">${esc(p.notes)}</textarea></label></section>`;
   }).join('');
   for(const {key} of checklistSections){
     const section=document.getElementById(key);
-    const other=Array.from(section.querySelectorAll('[type=checkbox]')).at(-1);
+    const boxes=section.querySelectorAll('[type=checkbox]');
+    const other=boxes[boxes.length-1];
     other.onchange=()=>section.querySelector('[data-other]').closest('label').classList.toggle('hidden',!other.checked);
   }
 }
@@ -397,7 +398,7 @@ function readInspections(){
     const section=document.getElementById(key);
     const answer=name=>section.querySelector('[name="'+name+'"]:checked')?.value||'';
     const observed=Array.from(section.querySelectorAll('[type=checkbox]:checked'),input=>input.value);
-    return [key,{supply:answer(key+'Supply'),observed,other:observed.includes(items.at(-1))?section.querySelector('[data-other]').value:'',
+    return [key,{supply:answer(key+'Supply'),observed,other:observed.includes(items[items.length-1])?section.querySelector('[data-other]').value:'',
       checks:Object.fromEntries(checks.map((q,i)=>[q,answer(key+'Check'+i)])),notes:section.querySelector('textarea').value,legacyReviewed:true}];
   }));
 }
@@ -407,7 +408,7 @@ function inspectionReport(e,section){
   const supply=p.supply==='N/A'?'Não se aplica':p.supply;
   const equipment=section.items.map(item=>{
     const selected=observed.includes(item);
-    const detail=item===section.items.at(-1) && selected && p.other?' — '+esc(p.other):'';
+    const detail=item===section.items[section.items.length-1] && selected && p.other?' — '+esc(p.other):'';
     return `<span class="ppe-option">${mark(selected)} ${item}${detail}</span>`;
   }).join(' ');
   return `<h3 class="section-title">${section.title}</h3>
@@ -533,7 +534,7 @@ const ids=['fCompany','fDate','fCompanyContact','fObjective','fCount','fTraining
 const envFields=['count','training','riskNotes','actionPlan','suggestedPpe'];
 function loadEnvironment(){
  cancelDictation();
-  current.environments ||= [{}];if(!current.environments.length)current.environments.push({id:crypto.randomUUID()});current.environments.forEach((item,i)=>item.id ||= "legacy-"+i);const e=current.environments[envIndex];
+  current.environments ||= [{}];if(!current.environments.length)current.environments.push({id:createUUID()});current.environments.forEach((item,i)=>item.id ||= "legacy-"+i);const e=current.environments[envIndex];
   if(!current.envVersion && envIndex===0){
     for(const key of ['workers','activities','workerRows'])if(e[key]===undefined && current[key]!==undefined)e[key]=current[key];
     for(const key of [...envFields,'ppe','questionnaire','risks','photos']) if(current[key]!==undefined)e[key]=current[key];

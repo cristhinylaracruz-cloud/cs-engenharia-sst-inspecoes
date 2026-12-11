@@ -1,3 +1,14 @@
+function createUUID(){
+  if(typeof crypto.randomUUID==='function')return crypto.randomUUID();
+  const bytes=crypto.getRandomValues(new Uint8Array(16));
+  bytes[6]=(bytes[6]&15)|64;
+  bytes[8]=(bytes[8]&63)|128;
+  const hex=Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('');
+  return [hex.slice(0,8),hex.slice(8,12),hex.slice(12,16),hex.slice(16,20),hex.slice(20)].join('-');
+}
+function cloneRecord(record){
+  return record && JSON.parse(JSON.stringify(record));
+}
 const accountNames = new Map([['gabriel','Gabriel Brum'],['marcia','Marcia Daniela'],['jhon','Jhon Andriw']]);
 function accountId(input){
   const value=String(input ?? '').trim().toLowerCase().replace(/\s+/g,' ');
@@ -6,7 +17,7 @@ function accountId(input){
   return '';
 }
 function savedKey(id){
-  if(Object.hasOwn(state.verifiers || {},id))return id;
+  if(Object.prototype.hasOwnProperty.call(state.verifiers || {},id))return id;
   return Object.keys(state.verifiers || {}).find(key=>accountId(key)===id);
 }
 function saveCredential(id,digest,role,validated){
@@ -22,18 +33,22 @@ if (cloud.publishableKey?.startsWith('[')) cloud.publishableKey = '';
 let syncing = false, syncAgain = false, syncTimer;
 function statusText(message) { $('#connection').textContent = message; }
 async function rpc(name, body) {
-  const response = await fetch(cloud.url + '/rest/v1/rpc/cs_' + name, {
-    method:'POST', headers:{apikey:cloud.publishableKey,'Content-Type':'application/json'},
-    body:JSON.stringify(body), signal:AbortSignal.timeout(20000)
-  });
-  if (response.status >= 500) throw new TypeError('Servidor indisponível.');
-  if (!response.ok) throw new Error(response.status === 401 || response.status === 403 ? 'Acesso recusado. Entre novamente.' : 'Confira a configuração do Supabase.');
-  return response.json();
+  const controller=new AbortController();
+  const timer=setTimeout(()=>controller.abort(),20000);
+  try {
+    const response = await fetch(cloud.url + '/rest/v1/rpc/cs_' + name, {
+      method:'POST', headers:{apikey:cloud.publishableKey,'Content-Type':'application/json'},
+      body:JSON.stringify(body), signal:controller.signal
+    });
+    if (response.status >= 500) throw new TypeError('Servidor indisponível.');
+    if (!response.ok) throw new Error(response.status === 401 || response.status === 403 ? 'Acesso recusado. Entre novamente.' : 'Confira a configuração do Supabase.');
+    return await response.json();
+  } finally { clearTimeout(timer); }
 }
 async function verifier(name, password) {
   const bytes = new TextEncoder();
   const key = await crypto.subtle.importKey('raw', bytes.encode(password), 'PBKDF2', false, ['deriveBits']);
-  const salt = state.salt ||= crypto.randomUUID();
+  const salt = state.salt ||= createUUID();
   const hash = await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:bytes.encode(salt + name),iterations:120000},key,256);
   return Array.from(new Uint8Array(hash), n=>n.toString(16).padStart(2,'0')).join('');
 }
@@ -51,7 +66,7 @@ async function login(event) {
         if (!session || typeof session.token !== 'string' || !['tech','master'].includes(session.role)) throw new Error('Credenciais recusadas.');
         token=session.token; role=session.role;
       }
-      catch(error) { if (!(error instanceof TypeError || error.name === 'TimeoutError')) throw error; }
+      catch(error) { if (!(error instanceof TypeError || error.name === 'AbortError')) throw error; }
 
     }
     if(!token){
@@ -66,7 +81,7 @@ async function login(event) {
   } catch(error) { toast(error.message); }
 }
 function mark(table, row) {
-  (state.pending[table] ||= {})[row.id] = crypto.randomUUID();
+  (state.pending[table] ||= {})[row.id] = createUUID();
   persist(); clearTimeout(syncTimer); syncTimer=setTimeout(synchronize,900);
 }
 function visibleInspections() {
@@ -107,7 +122,7 @@ async function synchronize() {
       const merged=new Map(state[table].map(row=>[row.id,row]));
       for (const row of data[table]) {
         if(table==='companies' && state.pending.companyDeletes?.[row.id])continue;
-        if(table==='inspections' && Object.hasOwn(state.pending.deletions || {},row.id))continue;
+        if(table==='inspections' && Object.prototype.hasOwnProperty.call(state.pending.deletions || {},row.id))continue;
         const refreshEditor=table==='inspections' && current?.id===row.id &&
           current.environments?.some((env,i)=>row.deletedEnvironmentIds?.includes(env.id || 'legacy-'+i));
         let selectedId;
@@ -127,7 +142,7 @@ async function synchronize() {
         }
         if(!state.pending[table]?.[row.id])merged.set(row.id,row);
         if(refreshEditor){
-          current=structuredClone(merged.get(row.id));
+          current=cloneRecord(merged.get(row.id));
           envIndex=Math.max(0,current.environments.findIndex(env=>env.id===selectedId));
           fillForm(current);renderEnvironments();loadEnvironment();
           toast('Os GHEs foram atualizados após uma exclusão em outro dispositivo.');
