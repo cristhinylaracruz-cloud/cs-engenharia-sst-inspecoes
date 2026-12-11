@@ -112,7 +112,7 @@ async function synchronize() {
           if(local && row.deletedEnvironmentIds?.length){
             const deletedIds=new Set([...row.deletedEnvironmentIds,...(local.deletedEnvironmentIds||[])]);
             const remaining=(local.environments||[]).filter((env,i)=>!deletedIds.has(env.id || 'legacy-'+i));
-            if(!remaining.length)throw new Error('Exclusões simultâneas deixariam a inspeção sem ambientes. Rascunho preservado.');
+            if(!remaining.length)throw new Error('Exclusões simultâneas deixariam a inspeção sem GHEs. Rascunho preservado.');
             local.deletedEnvironmentIds=[...deletedIds];
             local.environments=remaining;
           }
@@ -122,7 +122,7 @@ async function synchronize() {
           current=structuredClone(merged.get(row.id));
           envIndex=Math.max(0,current.environments.findIndex(env=>env.id===selectedId));
           fillForm(current);renderEnvironments();loadEnvironment();
-          toast('Os ambientes foram atualizados após uma exclusão em outro dispositivo.');
+          toast('Os GHEs foram atualizados após uma exclusão em outro dispositivo.');
         }
       }
       if(table==='inspections')for(const id of deleted){

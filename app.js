@@ -136,7 +136,11 @@ function choiceRow(attribute,group,item,name,checked,value,choices){
 function selectedStatus(input){
   return input.closest('.risk-row').querySelector('.row-options').value;
 }
-function renderEnvironments(items=current?.environments||[{}]){cancelDictation();$('#environments').innerHTML=items.map((e,i)=>`<div class="environment"><h3>Ambiente ${i+1}</h3><div class="form-grid"><label>Nome do Ambiente<input data-env="name" value="${esc(e.name||'')}" placeholder="Ex.: Produção / Lavagem"></label><label>Tipo de Construção<select data-env="construction"><option value="">Selecione</option>${['Alvenaria','Pré-moldado','Madeira','Drywall','Estrutura metálica','Gesso','PVC','Outro'].map(v=>`<option ${e.construction===v?'selected':''}>${v}</option>`).join('')}</select></label><label>Iluminação<select data-env="light"><option value="">Selecione</option>${['Natural','Natural aberto','Fluorescente','LED','Econômica','Outra'].map(v=>`<option ${e.light===v?'selected':''}>${v}</option>`).join('')}</select></label><label>Ventilação<select data-env="vent"><option value="">Selecione</option>${['Natural','Ar-condicionado','Exaustor / insuflador','Ventilador','Climatizador','Outra'].map(v=>`<option ${e.vent===v?'selected':''}>${v}</option>`).join('')}</select></label><label>Piso<input data-env="floor" value="${esc(e.floor||'')}" placeholder="Ex.: cerâmica, concreto"></label><label>Ruído (dB)<input data-env="noise" type="number" step="0.1" value="${esc(e.noise||'')}"></label><label>Lux<input type="text" data-env="lux" value="${esc(e.lux ?? '')}"></label><label class="span2">Descrição do Ambiente<textarea data-env="description" rows="2">${esc(e.description)}</textarea></label><label class="span2">Descrição das atividades do ambiente<textarea data-env="environmentActivities" rows="2">${esc(e.environmentActivities ?? e.activities)}</textarea></label><label class="span2">Máquinas e equipamentos<textarea data-env="machines" rows="2">${esc(e.machines||'')}</textarea></label><div class="span2"><div class="notes-heading"><label for="env-notes-${i}">Observações</label><button type="button" class="secondary dictate" aria-pressed="false">🎤 Ditar</button></div><textarea id="env-notes-${i}" data-env="notes" rows="2">${esc(e.notes||'')}</textarea><small class="dictation-preview" role="status"></small></div></div></div>`).join('')}
+function gheLabel(index,name){
+ const title=String(name ?? '').trim();
+ return `GHE ${index+1}${title?' · '+title:''}`;
+}
+function renderEnvironments(items=current?.environments||[{}]){cancelDictation();$('#environments').innerHTML=items.map((e,i)=>`<div class="environment"><h3>${esc(gheLabel(i,e.name))}</h3><div class="form-grid"><label>Nome do GHE<input data-env="name" value="${esc(e.name||'')}" placeholder="Ex.: Produção / Lavagem"></label><label>Tipo de Construção<select data-env="construction"><option value="">Selecione</option>${['Alvenaria','Pré-moldado','Madeira','Drywall','Estrutura metálica','Gesso','PVC','Outro'].map(v=>`<option ${e.construction===v?'selected':''}>${v}</option>`).join('')}</select></label><label>Iluminação<select data-env="light"><option value="">Selecione</option>${['Natural','Natural aberto','Fluorescente','LED','Econômica','Outra'].map(v=>`<option ${e.light===v?'selected':''}>${v}</option>`).join('')}</select></label><label>Ventilação<select data-env="vent"><option value="">Selecione</option>${['Natural','Ar-condicionado','Exaustor / insuflador','Ventilador','Climatizador','Outra'].map(v=>`<option ${e.vent===v?'selected':''}>${v}</option>`).join('')}</select></label><label>Piso<input data-env="floor" value="${esc(e.floor||'')}" placeholder="Ex.: cerâmica, concreto"></label><label>Ruído (dB)<input data-env="noise" type="number" step="0.1" value="${esc(e.noise||'')}"></label><label>Lux<input type="text" data-env="lux" value="${esc(e.lux ?? '')}"></label><label class="span2">Descrição do GHE<textarea data-env="description" rows="2">${esc(e.description)}</textarea></label><label class="span2">Descrição das atividades do GHE<textarea data-env="environmentActivities" rows="2">${esc(e.environmentActivities ?? e.activities)}</textarea></label><label class="span2">Máquinas e equipamentos<textarea data-env="machines" rows="2">${esc(e.machines||'')}</textarea></label><div class="span2"><div class="notes-heading"><label for="env-notes-${i}">Observações</label><button type="button" class="secondary dictate" aria-pressed="false">🎤 Ditar</button></div><textarea id="env-notes-${i}" data-env="notes" rows="2">${esc(e.notes||'')}</textarea><small class="dictation-preview" role="status"></small></div></div></div>`).join('')}
 $('#addEnvironment').onclick=()=>{
   autoSave();
   envIndex=current.environments.push({id:crypto.randomUUID()})-1;
@@ -151,7 +155,7 @@ $('#deleteEnvironment').onclick=()=>{
   if(!current || current.environments.length<=1)return;
   const draft=collect();
   const removed=draft.environments[envIndex];
-  if(!confirm(`Excluir o ambiente ${envIndex+1} “${removed.name || 'Sem nome'}” e seus dados desta inspeção?`))return;
+  if(!confirm(`Excluir o GHE ${envIndex+1} “${removed.name || 'Sem nome'}” e seus dados desta inspeção?`))return;
   Object.assign(current,draft);
   current.deletedEnvironmentIds=[...new Set([...(current.deletedEnvironmentIds||[]),removed.id])];
   current.environments.splice(envIndex,1);
@@ -243,10 +247,10 @@ const supplyAnswers=['Sim','Não','Não se aplica'];
 const ppeAnswers=['Sim','Não','N/A'];
 const checklistSections=[
   {key:'ppeInspection',title:ppeTitle,question:supplyQuestion,label:'EPIs Observados',items:ppeItems,checks:ppeChecks,legacy:'ppePoint'},
-  {key:'extinguisherInspection',title:'4. Inspeção de Extintores de Incêndio',question:'Existem extintores neste ambiente?',label:'Tipo',legacy:'fireExtinguishers',
+  {key:'extinguisherInspection',title:'4. Inspeção de Extintores de Incêndio',question:'Existem extintores neste GHE?',label:'Tipo',legacy:'fireExtinguishers',
     items:['Água','PQS','CO₂','Espuma','Outro'],
     checks:['Acesso desobstruído e equipamento visível','Sinalização e identificação adequadas','Instalação/suporte em boas condições','Lacre, manômetro (quando aplicável) e estado geral adequados','Inspeção/manutenção dentro do prazo aplicável','Tipo/capacidade compatíveis com os riscos e classe de incêndio']},
-  {key:'signInspection',title:'5. Inspeção de Placas e Sinalização de Segurança',question:'Existem placas/sinalizações neste ambiente?',label:'Tipos',legacy:'signs',
+  {key:'signInspection',title:'5. Inspeção de Placas e Sinalização de Segurança',question:'Existem placas/sinalizações neste GHE?',label:'Tipos',legacy:'signs',
     items:['Proibição','Alerta','Obrigação/uso de EPI','Incêndio','Emergência/rota de fuga','Produtos químicos','Máquinas','Tráfego de veículos/pedestres','Sinalização de piso','Outros'],
     checks:['Sinalização visível, legível e em bom estado','Placas compatíveis com os perigos existentes','Rotas de fuga e saídas identificadas e desobstruídas','Equipamentos de emergência identificados','Sinalização de piso/áreas de circulação adequada']}
 ];
@@ -357,7 +361,7 @@ function loadEnvironment(){
   for(const key of envFields) $('#'+ids[fields.indexOf(key)]).value=e[key]??'';
   renderWorkerRows(workerRowsFor(e));
   renderEnvironmentChecklists(e);renderQuestionnaire(e.questionnaire);renderRiskGroups(e.risks);photos=e.photos||[];renderPhotoPreview();
-  $('#envSelect').innerHTML=current.environments.map((item,i)=>`<option value="${i}">${i+1}. ${esc(item.name||'Ambiente')}</option>`).join('');
+  $('#envSelect').innerHTML=current.environments.map((item,i)=>`<option value="${i}">${esc(gheLabel(i,item.name))}</option>`).join('');
   $('#envSelect').value=envIndex;
   updateEnvironmentControls();
   $('#deleteEnvironment').disabled=current.environments.length<=1;
@@ -368,7 +372,9 @@ function collect(){
  normalizeSavedRisks(current);current.environments.forEach(normalizeSavedRisks);
  const o={environments:readEnvironments(),signature:signatureData},e=o.environments[envIndex];
  ids.forEach((id,i)=>{(envFields.includes(fields[i])?e:o)[fields[i]]=id==='fDate'?(isoDate($('#fDate').value)||$('#fDate').value):$('#'+id).value});
- const option=document.getElementById("envSelect").options[envIndex];if(option)option.textContent=(envIndex+1)+'. '+(e.name||'Ambiente');Object.assign(e,{workerRows:readWorkerRows(),...readInspections(),questionnaire:{...e.questionnaire,...readQuestionnaire()},risks:readRisks(),photos});
+ const heading=$$('.environment')[envIndex]?.querySelector('h3');
+ if(heading)heading.textContent=gheLabel(envIndex,e.name);
+ const option=document.getElementById("envSelect").options[envIndex];if(option)option.textContent=gheLabel(envIndex,e.name);Object.assign(e,{workerRows:readWorkerRows(),...readInspections(),questionnaire:{...e.questionnaire,...readQuestionnaire()},risks:readRisks(),photos});
  return o;
 }
 function autoSave(){clearTimeout(saveTimer);saveTimer=null;if(!current)return;$('#saveState').textContent='• Salvando...';$('#saveState').classList.add('saving');Object.assign(current,collect(),{updated:new Date().toISOString()});let idx=state.inspections.findIndex(x=>x.id===current.id);if(idx<0)state.inspections.push(current);else state.inspections[idx]=current;mark('inspections',current);setTimeout(()=>{$('#saveState').textContent='• Salvo neste dispositivo';$('#saveState').classList.remove('saving')},250)}
@@ -378,7 +384,7 @@ function updateEnvironmentControls(){
  const environments=current.environments;
  $('#environmentPicker').classList.toggle('hidden',environments.length<2 || step<1 || step>3);
  const name=environments[envIndex].name;
- $('#managedEnvironment').textContent='Ambiente '+(envIndex+1)+(name?' · '+name:'');
+ $('#managedEnvironment').textContent=gheLabel(envIndex,name);
 }
 function showStep(){if(step!==1)cancelDictation();updateEnvironmentControls(); $$('.step').forEach((p,i)=>p.classList.toggle('hidden',i!==step));$$('#stepTabs button').forEach((b,i)=>b.classList.toggle('selected',i===step));$('#stepCount').textContent=`Etapa ${step+1} de 5`;$(`#prevStep`).disabled=step===0;$('#nextStep').classList.toggle('hidden',step===4);$('#finishInspection').classList.toggle('hidden',step!==4)}
 $$('#stepTabs button').forEach(b=>b.onclick=()=>{autoSave();step=+b.dataset.step;showStep()});$('#prevStep').onclick=()=>{autoSave();step=Math.max(0,step-1);showStep()};$('#nextStep').onclick=()=>{autoSave();step=Math.min(4,step+1);showStep()};
@@ -434,7 +440,7 @@ async function photoFile(img,environment,number){
  if(!response.ok)throw new Error();
  const blob=await response.blob();
  const ext=({'image/jpeg':'jpg','image/png':'png','image/webp':'webp','image/gif':'gif','image/avif':'avif'})[blob.type] || 'img';
- return {blob,name:'foto-ambiente-'+environment+'-'+number+'.'+ext};
+ return {blob,name:'foto-ghe-'+environment+'-'+number+'.'+ext};
 }
 function downloadFile(doc,blob,name){
  const link=doc.createElement('a');
@@ -460,13 +466,13 @@ function photoDownloadButton(img,environment,number,group){
  const doc=img.ownerDocument, button=doc.createElement('button');
  button.type='button';button.className='download-photo secondary';
  button.textContent=group?'Baixar Todas as Fotos (.tar)':'Baixar Foto';
- button.setAttribute('aria-label',button.textContent+' · Ambiente '+environment+(group?'':' · Foto '+number));
+ button.setAttribute('aria-label',button.textContent+' · GHE '+environment+(group?'':' · Foto '+number));
  button.onclick=async()=>{
   button.disabled=true;
   try{
    if(group){
     const files=await Promise.all(group.map((item,i)=>photoFile(item,environment,i+1)));
-    downloadFile(doc,photoArchive(files),'fotos-ambiente-'+environment+'.tar');
+    downloadFile(doc,photoArchive(files),'fotos-ghe-'+environment+'.tar');
    }else{
     const file=await photoFile(img,environment,number);
     downloadFile(doc,file.blob,file.name);
@@ -507,8 +513,8 @@ canvas.onpointerdown=e=>{drawing=true;canvas.setPointerCapture(e.pointerId);let 
 $('#clearSignature').onclick=()=>{ctx.clearRect(0,0,canvas.width,canvas.height);signatureData='';autoSave()};
 function printReport(id){let x=visibleInspections().find(i=>i.id===id);if(!x)return;const company=state.companies.find(c=>c.name===x.company)||{};const envs=(x.environments?.length?x.environments:[{}]).map((item,i)=>{
  const e=!x.envVersion && i===0?{...x,...item}:item;
- const rows=[['Construção',e.construction],['Piso',e.floor],['Iluminação',e.light],['Ventilação',e.vent],['Ruído (dB)',e.noise],['Lux',e.lux],['Máquinas',e.machines],['Descrição do Ambiente',e.description],['Descrição das atividades do ambiente',e.environmentActivities ?? e.activities],['Quantidade',e.count],['Observações',e.notes],['Observações dos riscos',e.riskNotes],['Plano de ação',e.actionPlan],['EPI sugerido',e.suggestedPpe]];
- return `<section><h2>Ambiente ${i+1} · ${esc(e.name)}</h2><table>${rows.map(([k,v])=>`<tr><th>${k}</th><td>${esc(v||'—')}</td></tr>`).join('')}</table>${workerReport(e)}${checklistSections.map(section=>inspectionReport(e,section)).join('')}<h3>Riscos</h3>${Object.entries(e.risks||{}).map(([k,entry])=>[k,normalizedRiskEntry(entry,k)]).map(([k,v])=>`<p>${esc(groupLabels[k] || k)}: ${(v.items||[]).map(item=>esc(item)+' — '+esc(v.exposures?.[item] || 'Exposição não informada')).join('<br>')} ${esc(v.note)}</p>`).join('')}<h3>Questionário</h3><table>${visitQuestions.map(([j,q],index)=>`<tr><td>${index+1}. ${esc(q)}</td><td>${esc(e.questionnaire?.[j]||'—')}</td></tr>`).join('')}</table><div class="photos" data-environment="${i+1}">${(e.photos||[]).map(src=>`<figure><img src="${esc(src)}"></figure>`).join('')}</div></section>`;
+ const rows=[['Construção',e.construction],['Piso',e.floor],['Iluminação',e.light],['Ventilação',e.vent],['Ruído (dB)',e.noise],['Lux',e.lux],['Máquinas',e.machines],['Descrição do GHE',e.description],['Descrição das atividades do GHE',e.environmentActivities ?? e.activities],['Quantidade',e.count],['Observações',e.notes],['Observações dos riscos',e.riskNotes],['Plano de ação',e.actionPlan],['EPI sugerido',e.suggestedPpe]];
+ return `<section><h2>${esc(gheLabel(i,e.name))}</h2><table>${rows.map(([k,v])=>`<tr><th>${k}</th><td>${esc(v||'—')}</td></tr>`).join('')}</table>${workerReport(e)}${checklistSections.map(section=>inspectionReport(e,section)).join('')}<h3>Riscos</h3>${Object.entries(e.risks||{}).map(([k,entry])=>[k,normalizedRiskEntry(entry,k)]).map(([k,v])=>`<p>${esc(groupLabels[k] || k)}: ${(v.items||[]).map(item=>esc(item)+' — '+esc(v.exposures?.[item] || 'Exposição não informada')).join('<br>')} ${esc(v.note)}</p>`).join('')}<h3>Questionário</h3><table>${visitQuestions.map(([j,q],index)=>`<tr><td>${index+1}. ${esc(q)}</td><td>${esc(e.questionnaire?.[j]||'—')}</td></tr>`).join('')}</table><div class="photos" data-environment="${i+1}">${(e.photos||[]).map(src=>`<figure><img src="${esc(src)}"></figure>`).join('')}</div></section>`;
  }).join('');const reportHtml=`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Relatório de visita - Conformare Check</title><style>@page{size:A4;margin:14mm}body{font:11px Arial,sans-serif;color:#222}h1{text-align:center;font-size:18px;margin:0 0 4px;color:#174536}h2{font-size:13px;background:#e9efeb;padding:7px;margin:14px 0 6px}h3{font-size:11px;margin:8px 0 5px}p{margin:4px 0}table{width:100%;border-collapse:collapse;margin:5px 0 10px}td,th{border:1px solid #777;padding:5px;text-align:left;vertical-align:top}th{background:#f1f3f2}.ppe-option{display:inline-block;max-width:100%;overflow-wrap:anywhere;margin-right:.5em}.ppe-answer{width:3em;text-align:center}.ppe-notes{white-space:pre-wrap;overflow-wrap:anywhere}tr{break-inside:avoid}.answer{width:65px;text-align:center;font-weight:bold}.meta{display:grid;grid-template-columns:1fr 1fr;gap:4px;border:1px solid #777;padding:8px}.field{border-bottom:1px solid #bbb;padding:4px}.field b{display:inline-block;min-width:125px}.signature{margin-top:35px;text-align:right}.signline{display:inline-block;border-top:1px solid #333;padding:5px 30px}.pagebreak{page-break-before:always}.small{font-size:10px}.photos figure{display:inline-block;margin:0;text-align:center;break-inside:avoid}.photos img{display:block;width:110px;height:85px;object-fit:cover;margin:4px;border:1px solid #aaa}button{padding:8px 14px;background:#174536;color:#fff;border:0;border-radius:4px;margin:8px 0}@media print{button{display:none}}</style></head><body><img src="assets/logo-conformare-check.jpg" alt="Conformare Check" style="display:block;width:85px;max-width:40%;margin:0 auto 5px"><h1>Conformare Check — RELATÓRIO DE VISITA TÉCNICA</h1><p style="text-align:center">Inspecione. Identifique. Resolva. Evolua.</p><div class="meta"><div class="field"><b>DATA DA VISITA:</b> ${esc(displayDate(x.date)||'—')}</div><div class="field"><b>RESPONSÁVEL TÉCNICO:</b> ${esc(fullName(x.tech)||'—')}</div><div class="field"><b>EMPRESA:</b> ${esc(x.company||'—')}</div><div class="field"><b>CNPJ:</b> ${esc(company.cnpj||'—')}</div><div class="field"><b>CONTATO:</b> ${esc(x.companyContact||'—')}</div><div class="field" style="grid-column:span 2"><b>OBJETIVO / OBSERVAÇÕES:</b> ${esc(x.objective||'—')}</div></div>${envs}<h2>CONCLUSÃO</h2><p>${esc(x.conclusion||'—')}</p><div class="signature"><p>${esc(x.companySigner||'Responsável pela empresa')}</p>${x.signature?`<img width="250" src="${esc(x.signature)}"><br>`:''}<div class="signline">Assinatura do responsável</div></div></body></html>`;
  const dialog=$('#reportPreview'), frame=document.createElement('iframe');
  frame.title='Relatório da inspeção';
