@@ -343,6 +343,10 @@ $('#workerRows').onclick=event=>{
  renderWorkerRows(rows);
  autoSave();
 };
+const epiTraining='NR - 06 - Uso, guarda e conservação de EPI';
+function formatTrainingLine(line){
+ return line.trim()==='Uso, guarda e conservação de EPI — NR-06'?epiTraining:line;
+}
 const trainingCatalog=[
  'Operação de empilhadeira — NR-11',
  'Movimentação e transporte de materiais — NR-11',
@@ -357,7 +361,7 @@ const trainingCatalog=[
  'Trabalho em altura — NR-35',
  'Segurança e saúde nos trabalhos em espaços confinados — NR-33',
  'Comissão Interna de Prevenção de Acidentes (CIPA) — NR-05',
- 'Uso, guarda e conservação de EPI — NR-06',
+ epiTraining,
  'Ergonomia e levantamento manual de cargas — NR-17',
  'Proteção contra incêndios e brigada de emergência — NR-23'
 ];
@@ -381,6 +385,7 @@ function renderTrainingChoices(){
   control.textContent=label;
   control.onclick=()=>{action();renderTrainingChoices();autoSave()};
   container.append(control);
+  return control;
  }
  if(query){
   const matches=trainingCatalog.filter(item=>trainingKey(item).includes(query));
@@ -396,10 +401,12 @@ function renderTrainingChoices(){
   if(!results.childElementCount)results.textContent='Já lançado no GHE.';
  }
  lines.forEach((line,index)=>{
-  if(line.trim())button(list,'Remover · '+line.trim(),()=>{
+  if(!line.trim())return;
+  const remove=button(list,line.trim()+' ×',()=>{
    lines.splice(index,1);
    field.value=lines.join('\n');
   });
+  remove.setAttribute('aria-label','Remover '+line.trim());
  });
 }
 $('#trainingSearch').oninput=event=>{event.stopPropagation();renderTrainingChoices()};
@@ -411,7 +418,7 @@ $('#trainingSearch').onkeydown=event=>{
 };
 $('#fTraining').oninput=renderTrainingChoices;
 function workerReport(env){
- const trainingLines=String(env.training??'').split(/\r?\n/).filter(line=>line.trim());
+ const trainingLines=String(env.training??'').split(/\r?\n/).map(formatTrainingLine).filter(line=>line.trim());
  const rows=workerRowsFor(env);
  return `<h3>Colaboradores</h3><table style="white-space:pre-wrap;overflow-wrap:anywhere"><thead><tr><th>Nome</th><th>Função</th><th>Descrição</th></tr></thead><tbody>${rows.map(row=>`<tr><td>${esc(row.name||'—')}</td><td>${esc(row.role||'—')}</td><td>${esc(row.description||'—')}</td></tr>`).join('')}</tbody></table><h3>Treinamentos Necessários</h3>${trainingLines.length?`<ul>${trainingLines.map(line=>`<li>${esc(line)}</li>`).join('')}</ul>`:'—'}`;
 }
@@ -427,6 +434,8 @@ function loadEnvironment(){
     current.envVersion=1;
   }
   for(const key of envFields) $('#'+ids[fields.indexOf(key)]).value=e[key]??'';
+  const training=$('#fTraining');
+  training.value=training.value.split('\n').map(formatTrainingLine).join('\n');
   $('#trainingSearch').value='';
   renderTrainingChoices();
   renderWorkerRows(workerRowsFor(e));
