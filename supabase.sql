@@ -17,6 +17,10 @@ create table if not exists cs_private.deleted_inspections (
 );
 
 create unique index if not exists cs_companies_id_uq on public.companies(id);
+create table if not exists cs_private.deleted_companies (id text primary key);
+create table if not exists cs_private.company_history (
+  id text not null, name text not null, snapshot jsonb not null, primary key(id,name)
+);
 create unique index if not exists cs_inspections_id_uq on public.inspections(id);
 create unique index if not exists cs_users_login_uq on public.team_users(lower(username));
 
@@ -70,6 +74,8 @@ returns jsonb language plpgsql security definer set search_path='' as $$
 declare u public.team_users:=cs_private.who(ticket);
 begin
   return jsonb_build_object(
+    'deleted_companies',(select coalesce(jsonb_agg(id),'[]') from cs_private.deleted_companies),
+    'company_history',(select coalesce(jsonb_agg(snapshot),'[]') from cs_private.company_history),
     'deleted_inspections',(select coalesce(jsonb_agg(d.id),'[]')
       from cs_private.deleted_inspections d where u.role='master' or lower(d.tech)=lower(u.username)),
     'companies',(select coalesce(jsonb_agg(to_jsonb(c) order by c.created_at,c.id),'[]')
@@ -88,6 +94,11 @@ declare u public.team_users:=cs_private.who(ticket); rid text:=record_data->>'id
 begin
   if nullif(btrim(rid),'') is null then raise exception 'ID em falta'; end if;
   if kind='companies' then
+    perform pg_advisory_xact_lock(hashtextextended(rid,1));
+    if exists(select 1 from cs_private.deleted_companies where id=rid) then return false; end if;
+    insert into cs_private.company_history
+      select c.id,c.name,to_jsonb(c) from public.companies c where c.id=rid
+      and c.name is distinct from record_data->>'name' on conflict do nothing;
     insert into public.companies(id,name,cnpj,address,created_at)
     values(rid,record_data->>'name',record_data->>'cnpj',record_data->>'address',now())
     on conflict(id) do update set name=excluded.name,cnpj=excluded.cnpj,address=excluded.address;
@@ -117,6 +128,22 @@ begin
 end $$;
 
 drop function if exists public.cs_delete_inspection(text,text);
+create or replace function public.cs_delete_company(ticket text, company_id text, snapshot jsonb)
+returns boolean language plpgsql security definer set search_path='' as $$
+declare u public.team_users:=cs_private.who(ticket);
+begin
+  perform pg_advisory_xact_lock(hashtextextended(company_id,1));
+  insert into cs_private.company_history
+    select c.id,c.name,to_jsonb(c) from public.companies c where c.id=company_id on conflict do nothing;
+  if snapshot->>'id'=company_id and snapshot->>'name' is not null then
+    insert into cs_private.company_history values(company_id,snapshot->>'name',snapshot) on conflict do nothing;
+  end if;
+  insert into cs_private.deleted_companies values(company_id) on conflict do nothing;
+  delete from public.companies where id=company_id;
+  return true;
+end $$;
+revoke all on function public.cs_delete_company(text,text,jsonb) from public;
+grant execute on function public.cs_delete_company(text,text,jsonb) to anon;
 create or replace function public.cs_delete_inspection(ticket text, inspection_id text, inspection_owner text default null)
 returns boolean language plpgsql security definer set search_path='' as $$
 declare u public.team_users:=cs_private.who(ticket); owner_name text;

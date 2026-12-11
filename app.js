@@ -60,7 +60,7 @@ async function prepareAlbums(rows,loading=false){
 function load(){try{state={...state,...JSON.parse(localStorage.getItem(DB)||'{}')}}catch(e){}}
 function persist(){try{localStorage.setItem(DB,JSON.stringify(state,(key,value)=>key==='photos' && Array.isArray(value)?value.map(src=>photoKeys.get(src)||src):value))}catch(error){toast('Falha ao salvar no dispositivo. Verifique o espaço disponível.');$('#saveState').textContent='Falha no salvamento local';throw error}}
 function toast(t){let el=$('#toast');el.textContent=t;el.classList.add('show');setTimeout(()=>el.classList.remove('show'),2200)}
-function showPage(id){if(id!=="editor" && current){cancelDictation();if(saveTimer)autoSave();current=null;}$$('.page').forEach(x=>x.classList.add('hidden'));$('#'+id).classList.remove('hidden');$$('.nav').forEach(x=>x.classList.toggle('active',x.dataset.page===id));if(id==='dashboard')renderDashboard();if(id==='inspections')renderInspections();if(id==='companies')renderCompanies()}
+function showPage(id){if(id!=='companies' && !$('#companies').classList.contains('hidden'))resetCompanyForm();if(id!=="editor" && current){cancelDictation();if(saveTimer)autoSave();current=null;}$$('.page').forEach(x=>x.classList.add('hidden'));$('#'+id).classList.remove('hidden');$$('.nav').forEach(x=>x.classList.toggle('active',x.dataset.page===id));if(id==='dashboard')renderDashboard();if(id==='inspections')renderInspections();if(id==='companies')renderCompanies()}
 let storageReady=false;
 async function start(){
  load();
@@ -115,8 +115,87 @@ function deleteInspection(id){
   synchronize();
 }
 function renderInspections(){$('#inspectionList').innerHTML=visibleInspections().length?'<div class="list-stack">'+visibleInspections().slice().reverse().map(row=>itemHTML(row,true)).join('')+'</div>':'<div class="empty">Nenhuma inspeção cadastrada.</div>'}
-function renderCompanies(){$('#companyList').innerHTML=state.companies.map(c=>`<div class="list-item"><div><b>${esc(c.name)}</b><small>${esc(c.cnpj||'CNPJ não informado')} · ${esc(c.address||'')}</small></div></div>`).join('');let sel=$('#fCompany');let v=sel.value;sel.innerHTML='<option value="">Selecione ou cadastre uma empresa</option>'+state.companies.map(c=>`<option>${esc(c.name)}</option>`).join('');sel.value=v}
-$('#companyForm').onsubmit=e=>{e.preventDefault();const row={id:crypto.randomUUID(),name:$('#companyName').value.trim(),cnpj:$('#companyCnpj').value,address:$('#companyAddress').value};state.companies.push(row);mark('companies',row);e.target.reset();renderCompanies();toast('Empresa salva neste dispositivo')};
+let editingCompany='', returnInspection='';
+function matchingCompanies(query){
+ const key=riskLabelKey(query);
+ return state.companies.filter(c=>[c.name,c.address,c.cnpj].some(v=>riskLabelKey(v||'').includes(key)) ||
+  (/^[\d./ -]+$/.test(key) && key.replace(/\D/g,'') && (c.cnpj||'').replace(/\D/g,'').includes(key.replace(/\D/g,''))));
+}
+function rememberCompany(row){
+ const history=state.companyHistory ||= [];
+ if(!history.some(c=>c.id===row.id && c.name===row.name))history.push({...row});
+}
+function inspectionCompany(x){
+ return x.companySnapshot || (state.companyHistory||[]).find(c=>c.name===x.company && (!x.companyId || c.id===x.companyId)) ||
+  state.companies.find(c=>x.companyId?c.id===x.companyId:c.name===x.company);
+}
+function renderCompanyPicker(){
+ const select=$('#fCompany'), matches=matchingCompanies($('#inspectionCompanyFilter').value);
+ const saved=current?.company;
+ const record=current && inspectionCompany(current);
+ select.replaceChildren(new Option('Selecione ou cadastre uma empresa',''));
+ for(const c of matches)select.add(new Option(c.name+(c.cnpj?' · '+c.cnpj:''),c.id));
+ if(saved){
+  const id=record?.id || 'historical';
+  if(!matches.some(c=>c.id===id))select.add(new Option(saved,id));
+  select.value=id;
+ }
+}
+function renderCompanyList(){
+ const rows=matchingCompanies($('#companyFilter').value);
+ $('#companyList').innerHTML=rows.map(c=>`<div class="list-item"><div><b>${esc(c.name)}</b><small>${esc(c.cnpj||'CNPJ não informado')} · ${esc(c.address||'')}</small></div><div class="item-actions"><button class="secondary" data-company-edit="${esc(c.id)}">Editar</button><button class="secondary" data-company-delete="${esc(c.id)}">Apagar</button></div></div>`).join('') || '<p>Nenhuma empresa encontrada.</p>';
+}
+function renderCompanies(){renderCompanyList();renderCompanyPicker()}
+$('#companyFilter').oninput=renderCompanyList;
+$('#inspectionCompanyFilter').oninput=e=>{e.stopPropagation();renderCompanyPicker()};
+$('#fCompany').onchange=()=>{
+ const row=state.companies.find(c=>c.id===$('#fCompany').value);
+ if(row || !$('#fCompany').value){
+  current.company=row?.name||'';current.companyId=row?.id||'';current.companySnapshot=row?{...row}:null;
+  autoSave();
+ }
+};
+function resetCompanyForm(){
+ editingCompany='';returnInspection='';$('#companyForm').reset();$('#cancelCompany').classList.add('hidden');
+}
+$('#registerCompany').onclick=()=>{
+ resetCompanyForm();returnInspection=current.id;autoSave();showPage('companies');
+ $('#cancelCompany').classList.remove('hidden');$('#companyName').focus();
+};
+function closeCompanyForm(row){
+ const id=returnInspection;resetCompanyForm();renderCompanies();
+ if(id && visibleInspections().some(x=>x.id===id)){
+  editInspection(id);if(row){$('#fCompany').value=row.id;$('#fCompany').onchange()}
+ }
+}
+$('#cancelCompany').onclick=()=>closeCompanyForm();
+$('#companyList').onclick=e=>{
+ const button=e.target.closest('[data-company-edit],[data-company-delete]');
+ if(!button)return;
+ const row=state.companies.find(c=>c.id===(button.dataset.companyEdit||button.dataset.companyDelete));
+ if(!row)return;
+ if(button.dataset.companyEdit){
+  editingCompany=row.id;$('#companyName').value=row.name;$('#companyCnpj').value=row.cnpj||'';
+  $('#companyAddress').value=row.address||'';$('#cancelCompany').classList.remove('hidden');$('#companyName').focus();return;
+ }
+ if(!confirm('Apagar a empresa “'+row.name+'”? As inspeções existentes serão preservadas.'))return;
+ const previousRows=state.companies,previousPending=state.pending;
+ rememberCompany(row);
+ state.pending={...previousPending,companies:{...previousPending.companies},
+  companyDeletes:{...previousPending.companyDeletes,[row.id]:{...row}}};
+ delete state.pending.companies[row.id];
+ state.companies=state.companies.filter(c=>c.id!==row.id);
+ try{persist()}catch{state.companies=previousRows;state.pending=previousPending;return}
+ if(editingCompany===row.id)resetCompanyForm();renderCompanies();synchronize();
+};
+$('#companyForm').onsubmit=e=>{
+ e.preventDefault();const name=$('#companyName').value.trim();if(!name)return;
+ let row=state.companies.find(c=>c.id===editingCompany);
+ if(editingCompany && !row){toast('Esta empresa foi apagada.');closeCompanyForm();return}
+ if(row){if(row.name!==name)rememberCompany(row)}else{row={id:crypto.randomUUID()};state.companies.push(row)}
+ Object.assign(row,{name,cnpj:$('#companyCnpj').value.trim(),address:$('#companyAddress').value.trim()});
+ mark('companies',row);closeCompanyForm(row);toast('Empresa salva neste dispositivo');
+};
 function renderQuestionnaire(saved={}){$('#visitQuestionnaire').innerHTML=visitQuestions.map(([i,q],index)=>`<div class="question-row"><span>${index+1}. ${esc(q)}</span><div class="answer-options"><label><input type="radio" name="question_${i}" value="Sim" ${(saved[i]==='Sim')?'checked':''}> Sim</label><label><input type="radio" name="question_${i}" value="Não" ${(saved[i]==='Não')?'checked':''}> Não</label><label><input type="radio" name="question_${i}" value="N/A" ${(saved[i]==='N/A')?'checked':''}> N/A</label></div></div>`).join('')}
 function readQuestionnaire(){let a={};visitQuestions.forEach(([i])=>{let v=$(`[name=\"question_${i}\"]:checked`);if(v)a[i]=v.value});return a}
 function newInspection(){clearTimeout(saveTimer);envIndex=0;current={id:crypto.randomUUID(),status:'Rascunho',tech:state.tech.name,created:new Date().toISOString(),environments:[{id:crypto.randomUUID()}],risks:{}};photos=[];signatureData='';$('#inspectionForm').reset();$('#fDate').value=new Date().toLocaleDateString('pt-BR');$('#fEvaluator').value=fullName(state.tech.name);renderCompanies();renderEnvironments();renderQuestionnaire();renderRiskGroups();showPage('editor');step=0;loadEnvironment();showStep();autoSave()}
@@ -451,6 +530,7 @@ function collect(){
  normalizeSavedRisks(current);current.environments.forEach(normalizeSavedRisks);
  const o={environments:readEnvironments(),signature:signatureData},e=o.environments[envIndex];
  ids.forEach((id,i)=>{(envFields.includes(fields[i])?e:o)[fields[i]]=id==='fDate'?(isoDate($('#fDate').value)||$('#fDate').value):$('#'+id).value});
+ o.company=current.company||'';
  const heading=$$('.environment')[envIndex]?.querySelector('h3');
  if(heading)heading.textContent=gheLabel(envIndex,e.name);
  const option=document.getElementById("envSelect").options[envIndex];if(option)option.textContent=gheLabel(envIndex,e.name);Object.assign(e,{workerRows:readWorkerRows(),...readInspections(),questionnaire:{...e.questionnaire,...readQuestionnaire()},risks:readRisks(),photos});
@@ -458,7 +538,7 @@ function collect(){
 }
 function autoSave(){clearTimeout(saveTimer);saveTimer=null;if(!current)return;$('#saveState').textContent='• Salvando...';$('#saveState').classList.add('saving');Object.assign(current,collect(),{updated:new Date().toISOString()});let idx=state.inspections.findIndex(x=>x.id===current.id);if(idx<0)state.inspections.push(current);else state.inspections[idx]=current;mark('inspections',current);setTimeout(()=>{$('#saveState').textContent='• Salvo neste dispositivo';$('#saveState').classList.remove('saving')},250)}
 let saveTimer;$('#inspectionForm').addEventListener('input',()=>{clearTimeout(saveTimer);saveTimer=setTimeout(autoSave,350)});$('#inspectionForm').addEventListener('change',()=>{clearTimeout(saveTimer);saveTimer=setTimeout(autoSave,200)});
-function fillForm(x){ids.forEach((id,i)=>$('#'+id).value=(id==='fDate'?displayDate(x.date):id==='fEvaluator'?fullName(x.evaluator):x[fields[i]])??'');renderCompanies();$('#fCompany').value=x.company||'';renderPhotoPreview();drawSignature()}
+function fillForm(x){ids.forEach((id,i)=>$('#'+id).value=(id==='fDate'?displayDate(x.date):id==='fEvaluator'?fullName(x.evaluator):x[fields[i]])??'');$('#inspectionCompanyFilter').value='';renderCompanies();renderPhotoPreview();drawSignature()}
 function updateEnvironmentControls(){
  const environments=current.environments;
  $('#environmentPicker').classList.toggle('hidden',step<1 || step>4);
@@ -599,7 +679,7 @@ function riskReport(risks){
  });
  return `<h3 class="section-title">6. Riscos Ocupacionais</h3>${groups.join('')}`;
 }
-function printReport(id){let x=visibleInspections().find(i=>i.id===id);if(!x)return;const company=state.companies.find(c=>c.name===x.company)||{};const envs=(x.environments?.length?x.environments:[{}]).map((item,i)=>{
+function printReport(id){let x=visibleInspections().find(i=>i.id===id);if(!x)return;const company=inspectionCompany(x)||{};const envs=(x.environments?.length?x.environments:[{}]).map((item,i)=>{
  const e=!x.envVersion && i===0?{...x,...item}:item;
  const rows=[['Construção',e.construction],['Piso',e.floor],['Iluminação',e.light],['Ventilação',e.vent],['Ruído (dB)',e.noise],['Lux',e.lux],['Máquinas',e.machines],['Descrição do GHE',e.description],['Descrição das atividades do GHE',e.environmentActivities ?? e.activities],['Quantidade',e.count],['Observações',e.notes],['Observações dos riscos',e.riskNotes],['Plano de ação',e.actionPlan],['EPI sugerido',e.suggestedPpe]];
  return `<section><h2>${esc(gheLabel(i,e.name))}</h2><table>${rows.map(([k,v])=>`<tr><th>${k}</th><td>${esc(v||'—')}</td></tr>`).join('')}</table>${workerReport(e)}${checklistSections.map(section=>inspectionReport(e,section)).join('')}${riskReport(e.risks)}<h3>Questionário</h3><table>${visitQuestions.map(([j,q],index)=>`<tr><td>${index+1}. ${esc(q)}</td><td>${esc(e.questionnaire?.[j]||'—')}</td></tr>`).join('')}</table><div class="photos" data-environment="${i+1}">${(e.photos||[]).map(src=>`<figure><img src="${esc(src)}"></figure>`).join('')}</div></section>`;

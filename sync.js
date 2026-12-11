@@ -93,6 +93,12 @@ async function synchronize() {
     if(window.indexedDB)await prepareAlbums(data.inspections);
     if(!Array.isArray(data.deleted_inspections))throw new Error('Atualize o SQL de sincronização no Supabase.');
     const deleted=new Set(data.deleted_inspections);
+    for(const c of data.company_history || [])rememberCompany(c);
+    const removedCompanies=new Set(data.deleted_companies || []);
+    for(const id of removedCompanies){
+      if(state.pending.companyDeletes)delete state.pending.companyDeletes[id];
+      if(state.pending.companies)delete state.pending.companies[id];
+    }
     for(const id of sentDeletes){
       if(!deleted.has(id))throw new Error('Exclusão pendente de confirmação na leitura.');
       delete state.pending.deletions[id];
@@ -100,6 +106,7 @@ async function synchronize() {
     for (const table of ['companies','inspections']) {
       const merged=new Map(state[table].map(row=>[row.id,row]));
       for (const row of data[table]) {
+        if(table==='companies' && state.pending.companyDeletes?.[row.id])continue;
         if(table==='inspections' && Object.hasOwn(state.pending.deletions || {},row.id))continue;
         const refreshEditor=table==='inspections' && current?.id===row.id &&
           current.environments?.some((env,i)=>row.deletedEnvironmentIds?.includes(env.id || 'legacy-'+i));
@@ -134,6 +141,7 @@ async function synchronize() {
           showPage('inspections');toast('Esta inspeção foi excluída.');
         }
       }
+      if(table==='companies')for(const id of removedCompanies)merged.delete(id);
       state[table]=Array.from(merged.values());
     }
     persist(); renderDashboard(); renderCompanies(); renderInspections();
@@ -142,10 +150,16 @@ async function synchronize() {
       for (const [id,version] of Object.entries(state.pending[table] || {})) {
         const row=state[table].find(item=>item.id===id);
         if (!row || (table==='inspections' && !visibleInspections().includes(row))) continue;
-        await rpc('save',{ticket:state.tech.token,kind:table,record_data:row});
+        const saved=await rpc('save',{ticket:state.tech.token,kind:table,record_data:row});
+        if(saved===false && table==='companies')syncAgain=true;
         if (state.pending[table][id]===version) delete state.pending[table][id];
         persist();
       }
+    }
+    for(const [id,snapshot] of Object.entries(state.pending.companyDeletes || {})){
+      if(!Array.isArray(data.deleted_companies))throw new Error('Atualize o SQL do Supabase para sincronizar a exclusão de empresas.');
+      if(await rpc('delete_company',{ticket:state.tech.token,company_id:id,snapshot})!==true)throw new Error('Exclusão da empresa pendente.');
+      syncAgain=true;
     }
     statusText('Sincronizado · '+new Date().toLocaleTimeString('pt-BR'));
   } catch(error) { statusText('Sincronização pendente · '+error.message); }
