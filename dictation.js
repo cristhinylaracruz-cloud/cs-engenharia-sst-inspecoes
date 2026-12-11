@@ -1,6 +1,6 @@
 let cancelDictation = () => {};
 let dictationField = null;
-const writableFields = 'textarea,input:not([type]),input[type="text"],input[type="search"]';
+const writableFields = 'textarea[data-dictation],input[data-dictation]:not([type]),input[data-dictation][type="text"]';
 
 function attachDictation(field) {
   if (field.closest('#login, .dictation-field') || field.readOnly || field.disabled) return;

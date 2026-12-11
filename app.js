@@ -219,7 +219,7 @@ function gheLabel(index,name){
  const title=String(name ?? '').trim();
  return `GHE ${index+1}${title?' · '+title:''}`;
 }
-function renderEnvironments(items=current?.environments||[{}]){cancelDictation();$('#environments').innerHTML=items.map((e,i)=>`<div class="environment"><h3>${esc(gheLabel(i,e.name))}</h3><div class="form-grid"><label>Nome do GHE<input data-env="name" value="${esc(e.name||'')}" placeholder="Ex.: Produção / Lavagem"></label><label>Tipo de Construção<select data-env="construction"><option value="">Selecione</option>${['Alvenaria','Pré-moldado','Madeira','Drywall','Estrutura metálica','Gesso','PVC','Outro'].map(v=>`<option ${e.construction===v?'selected':''}>${v}</option>`).join('')}</select></label><label>Iluminação<select data-env="light"><option value="">Selecione</option>${['Natural','Natural aberto','Fluorescente','LED','Econômica','Outra'].map(v=>`<option ${e.light===v?'selected':''}>${v}</option>`).join('')}</select></label><label>Ventilação<select data-env="vent"><option value="">Selecione</option>${['Natural','Ar-condicionado','Exaustor / insuflador','Ventilador','Climatizador','Outra'].map(v=>`<option ${e.vent===v?'selected':''}>${v}</option>`).join('')}</select></label><label>Piso<input data-env="floor" value="${esc(e.floor||'')}" placeholder="Ex.: cerâmica, concreto"></label><label>Ruído (dB)<input data-env="noise" type="number" step="0.1" value="${esc(e.noise||'')}"></label><label>Lux<input type="text" data-env="lux" value="${esc(e.lux ?? '')}"></label><label class="span2">Descrição do GHE<textarea data-env="description" rows="2">${esc(e.description)}</textarea></label><label class="span2">Descrição das atividades do GHE<textarea data-env="environmentActivities" rows="2">${esc(e.environmentActivities ?? e.activities)}</textarea></label><label class="span2">Máquinas e equipamentos<textarea data-env="machines" rows="2">${esc(e.machines||'')}</textarea></label><label class="span2">Observações<textarea data-env="notes" rows="2">${esc(e.notes||'')}</textarea></label></div></div>`).join('')}
+function renderEnvironments(items=current?.environments||[{}]){cancelDictation();$('#environments').innerHTML=items.map((e,i)=>`<div class="environment"><h3>${esc(gheLabel(i,e.name))}</h3><div class="form-grid"><label>Nome do GHE<input data-dictation data-env="name" value="${esc(e.name||'')}" placeholder="Ex.: Produção / Lavagem"></label><label>Tipo de Construção<select data-env="construction"><option value="">Selecione</option>${['Alvenaria','Pré-moldado','Madeira','Drywall','Estrutura metálica','Gesso','PVC','Outro'].map(v=>`<option ${e.construction===v?'selected':''}>${v}</option>`).join('')}</select></label><label>Iluminação<select data-env="light"><option value="">Selecione</option>${['Natural','Natural aberto','Fluorescente','LED','Econômica','Outra'].map(v=>`<option ${e.light===v?'selected':''}>${v}</option>`).join('')}</select></label><label>Ventilação<select data-env="vent"><option value="">Selecione</option>${['Natural','Ar-condicionado','Exaustor / insuflador','Ventilador','Climatizador','Outra'].map(v=>`<option ${e.vent===v?'selected':''}>${v}</option>`).join('')}</select></label><label>Piso<input data-env="floor" value="${esc(e.floor||'')}" placeholder="Ex.: cerâmica, concreto"></label><label>Ruído (dB)<input data-env="noise" type="number" step="0.1" value="${esc(e.noise||'')}"></label><label>Lux<input type="text" data-env="lux" value="${esc(e.lux ?? '')}"></label><label class="span2">Descrição do GHE<textarea data-dictation data-env="description" rows="2">${esc(e.description)}</textarea></label><label class="span2">Descrição das atividades do GHE<textarea data-dictation data-env="environmentActivities" rows="2">${esc(e.environmentActivities ?? e.activities)}</textarea></label><label class="span2">Máquinas e equipamentos<textarea data-env="machines" rows="2">${esc(e.machines||'')}</textarea></label><label class="span2">Observações<textarea data-dictation data-env="notes" rows="2">${esc(e.notes||'')}</textarea></label></div></div>`).join('')}
 $('#addEnvironment').onclick=()=>{
   autoSave();
   envIndex=current.environments.push({id:crypto.randomUUID()})-1;
@@ -294,7 +294,7 @@ function renderRiskGroups(saved={}){
     const rows=[...new Set([...catalog,...selected])].map((item,i)=>
       choiceRow('data-risk',group,item,`risk-${group}-${i}`,selected.includes(item),entry.exposures?.[item],exposureLevels)
     ).join('');
-    return `<div class="risk-card"><h3>${esc(groupLabels[group])}</h3>${rows}<textarea data-risk-note="${esc(group)}" rows="2" placeholder="Agentes, fontes geradoras e observações...">${esc(entry.note)}</textarea></div>`;
+    return `<div class="risk-card"><h3>${esc(groupLabels[group])}</h3>${rows}<textarea data-dictation data-risk-note="${esc(group)}" rows="2" placeholder="Agentes, fontes geradoras e observações...">${esc(entry.note)}</textarea></div>`;
   }).join('');
 }
 $('#inspectionForm').addEventListener('change',event=>{
@@ -357,7 +357,7 @@ function renderEnvironmentChecklists(e){
       <fieldset><legend>${label}</legend><div class="answer-options">${items.map(v=>`<label><input type="checkbox" value="${v}" ${observed.includes(v)?'checked':''}> ${v}</label>`).join('')}</div>
       <label class="${observed.includes(items.at(-1))?'':'hidden'}">Especifique<input data-other value="${esc(p.other)}"></label></fieldset>
       <h3>Verificação</h3>${checks.map((q,i)=>ppeChoice(key+'Check'+i,q,ppeAnswers,p.checks?.[q])).join('')}
-      <label class="block-label">Observações<textarea rows="2">${esc(p.notes)}</textarea></label></section>`;
+      <label class="block-label">Observações<textarea data-dictation rows="2">${esc(p.notes)}</textarea></label></section>`;
   }).join('');
   for(const {key} of checklistSections){
     const section=document.getElementById(key);
@@ -402,9 +402,9 @@ function readWorkerRows(){
 }
 function renderWorkerRows(rows){
  $('#workerRows').innerHTML=rows.map((worker,i)=>`<div class="worker-row" role="group" aria-label="Colaborador ${i+1}">
-  <label>Nome<textarea rows="1" data-worker="name">${esc(worker.name)}</textarea></label>
-  <label>Função<input data-worker="role" value="${esc(worker.role)}"></label>
-  <label>Descrição<textarea rows="2" data-worker="description">${esc(worker.description)}</textarea></label>
+  <label>Nome<textarea data-dictation rows="1" data-worker="name">${esc(worker.name)}</textarea></label>
+  <label>Função<input data-dictation data-worker="role" value="${esc(worker.role)}"></label>
+  <label>Descrição<textarea data-dictation rows="2" data-worker="description">${esc(worker.description)}</textarea></label>
   <button type="button" class="secondary" data-remove-worker="${i}" aria-label="Remover linha ${i+1}" ${rows.length===1?'disabled':''}>Remover linha</button>
  </div>`).join('');
 }
