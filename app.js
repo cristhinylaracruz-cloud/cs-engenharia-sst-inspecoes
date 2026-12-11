@@ -677,7 +677,7 @@ function riskReport(risks){
   const notes=note?.trim()?`<strong>Observações do Risco</strong><div class="risk-note">${esc(note)}</div>`:'';
   return `<div class="report-risk-group"><strong>${esc(groupLabels[group] || group)}:</strong>${rows}${notes}</div>`;
  });
- return `<h3 class="section-title">Riscos Ocupacionais</h3>${groups.join('')}`;
+ return `<h3 class="section-title">${esc($('#riskSectionTitle').textContent)}</h3>${groups.join('')}`;
 }
 function printReport(id){let x=visibleInspections().find(i=>i.id===id);if(!x)return;const company=inspectionCompany(x)||{};const envs=(x.environments?.length?x.environments:[{}]).map((item,i)=>{
  const e=!x.envVersion && i===0?{...x,...item}:item;

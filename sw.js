@@ -1,6 +1,7 @@
 const scope = self.registration.scope;
 const prefix = 'cs-engenharia-shell-' + scope + ':';
-const cacheName = prefix + 'v47';
+const version = 'v48';
+const cacheName = prefix + version;
 const files = ['index.html', 'styles.css', 'config.js', 'sync.js', 'dictation.js', 'app.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png', 'assets/logo-conformare-check.jpg'];
 const assets = new Set(files.map(file => new URL(file, scope).href));
 const indexUrl = new URL('index.html', scope).href;
@@ -8,7 +9,7 @@ const indexUrl = new URL('index.html', scope).href;
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
     const cache = await caches.open(cacheName);
-    await cache.addAll([...assets].map(url => new Request(url, {cache: 'reload'})));
+    await cache.addAll([...assets].map(url => new Request(url + '?v=' + version, {cache: 'reload'})));
     await self.skipWaiting();
   })());
 });
@@ -33,7 +34,7 @@ self.addEventListener('fetch', event => {
   if (!assets.has(key)) return;
   event.respondWith((async () => {
     const cache = await caches.open(cacheName);
-    const cached = await cache.match(key);
+    const cached = await cache.match(key, {ignoreSearch: true});
     return cached || fetch(request);
   })());
 });
