@@ -1,6 +1,7 @@
-const accountNames = new Map([['gabriel','Gabriel Brum'],['marcia','Marcia Daniela'],['jhon','Jhon Andrwill']]);
+const accountNames = new Map([['gabriel','Gabriel Brum'],['marcia','Marcia Daniela'],['jhon','Jhon Andriw']]);
 function accountId(input){
   const value=String(input ?? '').trim().toLowerCase().replace(/\s+/g,' ');
+  if(value==='jhon andrwill')return 'jhon'; // Nome usado em registros anteriores.
   for(const [id,name] of accountNames)if(value===id || value===name.toLowerCase())return id;
   return '';
 }

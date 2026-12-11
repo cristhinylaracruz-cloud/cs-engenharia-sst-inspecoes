@@ -3,7 +3,7 @@ let dictationField = null;
 const writableFields = 'textarea,input:not([type]),input[type="text"],input[type="search"]';
 
 function attachDictation(field) {
-  if (field.closest('.dictation-field') || field.readOnly || field.disabled) return;
+  if (field.closest('#login, .dictation-field') || field.readOnly || field.disabled) return;
   const wrapper = document.createElement('span');
   wrapper.className = 'dictation-field';
   const button = document.createElement('button');
