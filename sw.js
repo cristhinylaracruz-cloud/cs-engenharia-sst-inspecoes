@@ -1,6 +1,6 @@
 const scope = self.registration.scope;
 const prefix = 'cs-engenharia-shell-' + scope + ':';
-const cacheName = prefix + 'v32';
+const cacheName = prefix + 'v33';
 const files = ['index.html', 'styles.css', 'config.js', 'sync.js', 'dictation.js', 'app.js', 'manifest.webmanifest', 'assets/logo-conformare-check.jpg'];
 const assets = new Set(files.map(file => new URL(file, scope).href));
 const indexUrl = new URL('index.html', scope).href;
