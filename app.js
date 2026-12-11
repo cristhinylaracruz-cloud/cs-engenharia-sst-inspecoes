@@ -461,12 +461,12 @@ let saveTimer;$('#inspectionForm').addEventListener('input',()=>{clearTimeout(sa
 function fillForm(x){ids.forEach((id,i)=>$('#'+id).value=(id==='fDate'?displayDate(x.date):id==='fEvaluator'?fullName(x.evaluator):x[fields[i]])??'');renderCompanies();$('#fCompany').value=x.company||'';renderPhotoPreview();drawSignature()}
 function updateEnvironmentControls(){
  const environments=current.environments;
- $('#environmentPicker').classList.toggle('hidden',environments.length<2 || step<1 || step>3);
+ $('#environmentPicker').classList.toggle('hidden',step<1 || step>4);
  const name=environments[envIndex].name;
  $('#managedEnvironment').textContent=gheLabel(envIndex,name);
 }
-function showStep(){cancelDictation();updateEnvironmentControls(); $$('.step').forEach((p,i)=>p.classList.toggle('hidden',i!==step));$$('#stepTabs button').forEach((b,i)=>b.classList.toggle('selected',i===step));$('#stepCount').textContent=`Etapa ${step+1} de 5`;$(`#prevStep`).disabled=step===0;$('#nextStep').classList.toggle('hidden',step===4);$('#finishInspection').classList.toggle('hidden',step!==4)}
-$$('#stepTabs button').forEach(b=>b.onclick=()=>{autoSave();step=+b.dataset.step;showStep()});$('#prevStep').onclick=()=>{autoSave();step=Math.max(0,step-1);showStep()};$('#nextStep').onclick=()=>{autoSave();step=Math.min(4,step+1);showStep()};
+function showStep(){cancelDictation();updateEnvironmentControls(); $$('.step').forEach((p,i)=>p.classList.toggle('hidden',i!==step));$$('#stepTabs button').forEach((b,i)=>b.classList.toggle('selected',i===step));$('#stepCount').textContent=`Etapa ${step+1} de 6`;$(`#prevStep`).disabled=step===0;$('#nextStep').classList.toggle('hidden',step===5);$('#finishInspection').classList.toggle('hidden',step!==5)}
+$$('#stepTabs button').forEach(b=>b.onclick=()=>{autoSave();step=+b.dataset.step;showStep()});$('#prevStep').onclick=()=>{autoSave();step=Math.max(0,step-1);showStep()};$('#nextStep').onclick=()=>{autoSave();step=Math.min(5,step+1);showStep()};
 $('#finishInspection').onclick=()=>{if(!isoDate($('#fDate').value)){step=0;showStep();$('#fDate').focus();toast('Informe uma data válida em dd/mm/aaaa');return}if(!$('#fConfirm').checked){toast('Confirme a revisão antes de finalizar');return}autoSave();current.status='Finalizada';current.finished=new Date().toISOString();mark('inspections',current);toast('Inspeção finalizada neste dispositivo');showPage('inspections')};
 function encodePhoto(image,width,height){
  const scale=Math.min(1,1440/Math.max(width,height));
