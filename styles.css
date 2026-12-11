@@ -72,3 +72,6 @@ input, select, textarea, .environment-tools > * { min-width: 0; }
 @media(max-width:700px){.worker-row{grid-template-columns:minmax(0,1fr);padding-bottom:12px;border-bottom:1px solid var(--line)}.worker-row button{justify-self:start}}
 
 .training-options{display:flex;flex-wrap:wrap;gap:.5rem;margin:.65rem 0 1rem}.training-options button{text-align:left;overflow-wrap:anywhere;max-width:100%}
+#trainingResults{flex-direction:column;flex-wrap:nowrap;max-height:13rem;overflow-y:auto}
+#trainingResults button{padding:.45rem .7rem}
+.training-options:empty{display:none}

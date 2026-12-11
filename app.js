@@ -351,16 +351,26 @@ const trainingCatalog=[
  'Segurança em atividades com inflamáveis e combustíveis — NR-20',
  'Proteção respiratória — PPR / NR-06',
  'Direção defensiva — Conforme atividade e riscos',
- 'Prevenção de acidentes e percepção de riscos — NR-01'
+ 'Prevenção de acidentes e percepção de riscos — NR-01',
+ 'Segurança no trabalho em máquinas e equipamentos — NR-12',
+ 'Segurança em instalações e serviços em eletricidade — NR-10',
+ 'Trabalho em altura — NR-35',
+ 'Segurança e saúde nos trabalhos em espaços confinados — NR-33',
+ 'Comissão Interna de Prevenção de Acidentes (CIPA) — NR-05',
+ 'Uso, guarda e conservação de EPI — NR-06',
+ 'Ergonomia e levantamento manual de cargas — NR-17',
+ 'Proteção contra incêndios e brigada de emergência — NR-23'
 ];
 function trainingKey(text){
- return text.trim().normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/nr[\s-]*(\d+)/g,'nr$1');
+ return text.normalize('NFD').replace(/[\u0300-\u036f\s–—-]/g,'').toLowerCase().replace(/nr0+(?=\d)/g,'nr');
 }
 function renderTrainingChoices(){
  const field=$('#fTraining');
  const lines=field.value.split('\n');
  const selected=new Set(lines.map(trainingKey));
- const query=trainingKey($('#trainingSearch').value);
+ const search=$('#trainingSearch');
+ const typed=search.value.trim();
+ const query=trainingKey(typed).replace(/^0+(?=\d+$)/,'');
  const results=$('#trainingResults'), list=$('#trainingSelected');
  results.replaceChildren();
  list.replaceChildren();
@@ -372,13 +382,19 @@ function renderTrainingChoices(){
   control.onclick=()=>{action();renderTrainingChoices();autoSave()};
   container.append(control);
  }
- for(const item of trainingCatalog){
-  const key=trainingKey(item);
-  if(!selected.has(key) && key.includes(query)){
-   button(results,'＋ '+item,()=>{field.value+=(field.value && !field.value.endsWith('\n')?'\n':'')+item});
+ if(query){
+  const matches=trainingCatalog.filter(item=>trainingKey(item).includes(query));
+  const choices=matches.length?matches:[typed];
+  for(const item of choices){
+   if(selected.has(trainingKey(item)))continue;
+   button(results,'＋ '+(matches.length?'':'Adicionar · ')+item,()=>{
+    field.value+=(field.value && !field.value.endsWith('\n')?'\n':'')+item;
+    search.value='';
+    search.focus();
+   });
   }
+  if(!results.childElementCount)results.textContent='Já lançado no GHE.';
  }
- if(!results.childElementCount)results.textContent='Nenhum treinamento disponível para esta busca.';
  lines.forEach((line,index)=>{
   if(line.trim())button(list,'Remover · '+line.trim(),()=>{
    lines.splice(index,1);
@@ -388,7 +404,11 @@ function renderTrainingChoices(){
 }
 $('#trainingSearch').oninput=event=>{event.stopPropagation();renderTrainingChoices()};
 $('#trainingSearch').onchange=event=>event.stopPropagation();
-$('#trainingSearch').onkeydown=event=>{if(event.key==='Enter')event.preventDefault()};
+$('#trainingSearch').onkeydown=event=>{
+ if(event.key!=='Enter' || event.isComposing)return;
+ event.preventDefault();
+ $('#trainingResults').querySelector('button')?.click();
+};
 $('#fTraining').oninput=renderTrainingChoices;
 function workerReport(env){
  const trainingLines=String(env.training??'').split(/\r?\n/).filter(line=>line.trim());
