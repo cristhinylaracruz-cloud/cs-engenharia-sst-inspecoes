@@ -343,9 +343,57 @@ $('#workerRows').onclick=event=>{
  renderWorkerRows(rows);
  autoSave();
 };
+const trainingCatalog=[
+ 'Operação de empilhadeira — NR-11',
+ 'Movimentação e transporte de materiais — NR-11',
+ 'Produtos químicos e FISPQ/FDS — NR-26',
+ 'Segurança na construção civil — NR-18',
+ 'Segurança em atividades com inflamáveis e combustíveis — NR-20',
+ 'Proteção respiratória — PPR / NR-06',
+ 'Direção defensiva — Conforme atividade e riscos',
+ 'Prevenção de acidentes e percepção de riscos — NR-01'
+];
+function trainingKey(text){
+ return text.trim().normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/nr[\s-]*(\d+)/g,'nr$1');
+}
+function renderTrainingChoices(){
+ const field=$('#fTraining');
+ const lines=field.value.split('\n');
+ const selected=new Set(lines.map(trainingKey));
+ const query=trainingKey($('#trainingSearch').value);
+ const results=$('#trainingResults'), list=$('#trainingSelected');
+ results.replaceChildren();
+ list.replaceChildren();
+ function button(container,label,action){
+  const control=document.createElement('button');
+  control.type='button';
+  control.className='secondary';
+  control.textContent=label;
+  control.onclick=()=>{action();renderTrainingChoices();autoSave()};
+  container.append(control);
+ }
+ for(const item of trainingCatalog){
+  const key=trainingKey(item);
+  if(!selected.has(key) && key.includes(query)){
+   button(results,'＋ '+item,()=>{field.value+=(field.value && !field.value.endsWith('\n')?'\n':'')+item});
+  }
+ }
+ if(!results.childElementCount)results.textContent='Nenhum treinamento disponível para esta busca.';
+ lines.forEach((line,index)=>{
+  if(line.trim())button(list,'Remover · '+line.trim(),()=>{
+   lines.splice(index,1);
+   field.value=lines.join('\n');
+  });
+ });
+}
+$('#trainingSearch').oninput=event=>{event.stopPropagation();renderTrainingChoices()};
+$('#trainingSearch').onchange=event=>event.stopPropagation();
+$('#trainingSearch').onkeydown=event=>{if(event.key==='Enter')event.preventDefault()};
+$('#fTraining').oninput=renderTrainingChoices;
 function workerReport(env){
+ const trainingLines=String(env.training??'').split(/\r?\n/).filter(line=>line.trim());
  const rows=workerRowsFor(env);
- return `<h3>Colaboradores</h3><table style="white-space:pre-wrap;overflow-wrap:anywhere"><thead><tr><th>Nome</th><th>Função</th><th>Descrição</th></tr></thead><tbody>${rows.map(row=>`<tr><td>${esc(row.name||'—')}</td><td>${esc(row.role||'—')}</td><td>${esc(row.description||'—')}</td></tr>`).join('')}</tbody></table><h3>Treinamentos Necessários</h3><p class="ppe-notes">${esc(env.training||'—')}</p>`;
+ return `<h3>Colaboradores</h3><table style="white-space:pre-wrap;overflow-wrap:anywhere"><thead><tr><th>Nome</th><th>Função</th><th>Descrição</th></tr></thead><tbody>${rows.map(row=>`<tr><td>${esc(row.name||'—')}</td><td>${esc(row.role||'—')}</td><td>${esc(row.description||'—')}</td></tr>`).join('')}</tbody></table><h3>Treinamentos Necessários</h3>${trainingLines.length?`<ul>${trainingLines.map(line=>`<li>${esc(line)}</li>`).join('')}</ul>`:'—'}`;
 }
 const fields=['company','date','companyContact','objective','count','training','riskNotes','actionPlan','suggestedPpe','evaluator','companySigner','conclusion'];
 const ids=['fCompany','fDate','fCompanyContact','fObjective','fCount','fTraining','fRiskNotes','fActionPlan','fSuggestedPpe','fEvaluator','fCompanySigner','fConclusion'];
@@ -359,6 +407,8 @@ function loadEnvironment(){
     current.envVersion=1;
   }
   for(const key of envFields) $('#'+ids[fields.indexOf(key)]).value=e[key]??'';
+  $('#trainingSearch').value='';
+  renderTrainingChoices();
   renderWorkerRows(workerRowsFor(e));
   renderEnvironmentChecklists(e);renderQuestionnaire(e.questionnaire);renderRiskGroups(e.risks);photos=e.photos||[];renderPhotoPreview();
   $('#envSelect').innerHTML=current.environments.map((item,i)=>`<option value="${i}">${esc(gheLabel(i,item.name))}</option>`).join('');
