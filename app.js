@@ -470,7 +470,17 @@ const trainingCatalog=[
  'Comissão Interna de Prevenção de Acidentes (CIPA) — NR-05',
  epiTraining,
  'Ergonomia e levantamento manual de cargas — NR-17',
- 'Proteção contra incêndios e brigada de emergência — NR-23'
+ 'Proteção contra incêndios e brigada de emergência — NR-23',
+ 'Integração de SST / Ordem de Serviço — NR-01',
+ 'Uso, conservação e higienização de EPI — NR-06',
+ 'CIPA – Treinamento de prevenção de acidentes — NR-05',
+ 'Prevenção e combate a incêndio — NR-23',
+ 'Primeiros socorros — NR-07 / NR-01',
+ 'Ergonomia e postura no trabalho — NR-17',
+ 'Espaço confinado — NR-33',
+ 'Segurança em eletricidade – Básico — NR-10',
+ 'Segurança em eletricidade – SEP — NR-10',
+ 'Operação de máquinas e equipamentos — NR-12'
 ];
 function trainingKey(text){
  return text.normalize('NFD').replace(/[\u0300-\u036f\s–—-]/g,'').toLowerCase().replace(/nr0+(?=\d)/g,'nr');
