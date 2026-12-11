@@ -318,7 +318,7 @@ function readRisks(){
   }
   return risks;
 }
-const ppeTitle='3. Inspeção de Equipamentos de Proteção Individual (EPIs)';
+const ppeTitle='Inspeção de Equipamentos de Proteção Individual (EPIs)';
 const supplyQuestion='São fornecidos EPIs aos trabalhadores?';
 const ppeItems=['Capacete','Óculos','Protetor facial','Protetor auditivo','Respirador/máscara','Luvas','Botina PVC','Botina de Couro','Avental/vestimenta','Cinturão','Outros'];
 const ppeChecks=['EPIs adequados aos riscos identificados','Condições de conservação e higiene adequadas','CA válido, quando aplicável','Registro de entrega/controle disponível','Uso efetivo pelos trabalhadores','Orientação/treinamento para uso, guarda e conservação'];
