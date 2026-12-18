@@ -30,14 +30,15 @@ function saveCredential(id,digest,role,validated){
 }
 const cloud = { ...window.CS_SUPABASE };
 if (cloud.publishableKey?.startsWith('[')) cloud.publishableKey = '';
-let syncing = false, syncAgain = false, syncTimer;
+let activeSync, syncAgain = false, syncTimer, sendingInspection;
+const failedUploads=new Set();
 function statusText(message) { $('#connection').textContent = message; }
 async function rpc(name, body) {
   const controller=new AbortController();
-  const timer=setTimeout(()=>controller.abort(),20000);
+  const timer=setTimeout(()=>controller.abort(),['read','save'].includes(name)?120000:20000);
   try {
     const response = await fetch(cloud.url + '/rest/v1/rpc/cs_' + name, {
-      method:'POST', headers:{apikey:cloud.publishableKey,'Content-Type':'application/json'},
+      method:'POST', cache:'no-store', headers:{apikey:cloud.publishableKey,'Content-Type':'application/json'},
       body:JSON.stringify(body), signal:controller.signal
     });
     if (response.status >= 500) throw new TypeError('Servidor indisponível.');
@@ -87,13 +88,20 @@ function mark(table, row) {
 function visibleInspections() {
   return state.inspections.filter(row=>state.tech?.role==='master' || String(row.tech).toLowerCase()===state.tech?.name.toLowerCase());
 }
-async function synchronize() {
+function synchronize() {
+  if(activeSync){syncAgain=true;return activeSync}
+  activeSync=runSync().finally(()=>{
+    activeSync=null;
+    if(syncAgain){syncAgain=false;clearTimeout(syncTimer);syncTimer=setTimeout(synchronize,0)}
+  });
+  return activeSync;
+}
+async function runSync() {
   if (!storageReady || !state.tech) return;
-  if (syncing) { syncAgain=true; return; }
   if (!cloud.publishableKey || !navigator.onLine || !state.tech.token) {
     statusText(!cloud.publishableKey?'Modo local · chave pendente':!navigator.onLine?'Offline · dados locais':'Entre novamente para sincronizar'); return;
   }
-  syncing=true;
+  let uploadError;
   try {
     statusText('Sincronizando…');
     const sentDeletes=[];
@@ -165,7 +173,16 @@ async function synchronize() {
       for (const [id,version] of Object.entries(state.pending[table] || {})) {
         const row=state[table].find(item=>item.id===id);
         if (!row || (table==='inspections' && !visibleInspections().includes(row))) continue;
-        const saved=await rpc('save',{ticket:state.tech.token,kind:table,record_data:row});
+        let saved;
+        if(table==='inspections'){sendingInspection=id;renderDashboard();renderInspections()}
+        try {
+          saved=await rpc('save',{ticket:state.tech.token,kind:table,record_data:row});
+          if(table==='inspections' && saved!==true)throw new Error('Envio sem confirmação.');
+        } catch(error) {
+          if(table!=='inspections')throw error;
+          failedUploads.add(id);uploadError=error;continue;
+        } finally {sendingInspection=null}
+        if(table==='inspections')failedUploads.delete(id);
         if(saved===false && table==='companies')syncAgain=true;
         if (state.pending[table][id]===version) delete state.pending[table][id];
         persist();
@@ -176,12 +193,14 @@ async function synchronize() {
       if(await rpc('delete_company',{ticket:state.tech.token,company_id:id,snapshot})!==true)throw new Error('Exclusão da empresa pendente.');
       syncAgain=true;
     }
+    if(uploadError)throw uploadError;
     statusText('Sincronizado · '+new Date().toLocaleTimeString('pt-BR'));
-  } catch(error) { statusText('Sincronização pendente · '+error.message); }
-  finally {
-    syncing=false;
-    if(syncAgain){syncAgain=false;clearTimeout(syncTimer);syncTimer=setTimeout(synchronize,0);}
-  }
+    return true;
+  } catch(error) {
+    for(const row of visibleInspections())if(state.pending.inspections?.[row.id])failedUploads.add(row.id);
+    statusText('Sincronização pendente · '+error.message);
+    return false;
+  } finally {renderDashboard();renderInspections()}
 }
 window.addEventListener('online',synchronize);
 window.addEventListener('offline',()=>statusText('Offline · dados locais'));

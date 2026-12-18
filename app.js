@@ -91,13 +91,35 @@ $('#loginForm').onsubmit=login;
 $('#logout').onclick=()=>{if(saveTimer && current)autoSave();state.tech=null;persist();location.reload()};
 $$('.nav').forEach(b=>b.onclick=()=>showPage(b.dataset.page));$$('[data-goto]').forEach(b=>b.onclick=()=>showPage(b.dataset.goto));
 function renderDashboard(){let a=visibleInspections();$('#totalCount').textContent=a.length;$('#draftCount').textContent=a.filter(x=>x.status!=='Finalizada').length;$('#doneCount').textContent=a.filter(x=>x.status==='Finalizada').length;let recent=a.slice(-4).reverse();$('#recentList').innerHTML=recent.length?recent.map(row=>itemHTML(row)).join(''):'<div class="empty">Nenhuma inspeção cadastrada. Comece criando uma nova.</div>'}
-document.addEventListener('click',event=>{
-  const button=event.target.closest('button[data-edit-id],button[data-report-id],button[data-delete-id]');
-  if(button?.hasAttribute('data-edit-id')) editInspection(button.dataset.editId);
-  else if(button?.hasAttribute('data-delete-id')) deleteInspection(button.dataset.deleteId);
-  else if(button) printReport(button.dataset.reportId);
+let openRequest=0;
+document.addEventListener('click',async event=>{
+  const request=++openRequest;
+  const button=event.target.closest('button');
+  if(!button)return;
+  if(button.hasAttribute('data-retry-sync')){synchronize();return}
+  if(button.dataset.deleteId){deleteInspection(button.dataset.deleteId);return}
+  const id=button.dataset.editId || button.dataset.reportId;
+  if(!id)return;
+  if(navigator.onLine && state.tech?.token && cloud.publishableKey){
+    statusText('Atualizando inspeção…');
+    if(activeSync)await activeSync;
+    if(request!==openRequest)return;
+    const updated=await synchronize();
+    if(request!==openRequest)return;
+    if(!updated)toast('Falha ao atualizar. Abrindo os dados disponíveis neste dispositivo.');
+  }
+  if(button.dataset.editId)editInspection(id);
+  else printReport(id);
 });
-function itemHTML(x, allowDelete=false){return `<div class="list-item"><div><b>${esc(x.company||'Empresa não informada')}</b><small>${esc(displayDate(x.date)||'Sem data')} · ${esc(x.status||'Rascunho')}</small></div><div class="item-actions"><button class="secondary" data-edit-id="${esc(x.id)}">Abrir</button><button class="secondary" data-report-id="${esc(x.id)}">Relatório / PDF</button>${allowDelete?`<button type="button" class="secondary delete-inspection" data-delete-id="${esc(x.id)}">Excluir</button>`:''}</div></div>`}
+function uploadStatus(row){
+  if(!state.pending.inspections?.[row.id])return '';
+  const media=row.signature || row.photos?.length || row.environments?.some(env=>env.photos?.length);
+  const label=media?'Inspeção com fotos/assinatura':'Inspeção';
+  if(sendingInspection===row.id)return '<small>'+label+' · enviando…</small>';
+  if(failedUploads.has(row.id))return '<small>'+label+' · falha na sincronização <button type="button" class="secondary" data-retry-sync>Tentar novamente</button></small>';
+  return '<small>'+label+' · envio pendente</small>';
+}
+function itemHTML(x, allowDelete=false){return `<div class="list-item"><div><b>${esc(x.company||'Empresa não informada')}</b><small>${esc(displayDate(x.date)||'Sem data')} · ${esc(x.status||'Rascunho')}</small>${uploadStatus(x)}</div><div class="item-actions"><button class="secondary" data-edit-id="${esc(x.id)}">Abrir</button><button class="secondary" data-report-id="${esc(x.id)}">Relatório / PDF</button>${allowDelete?`<button type="button" class="secondary delete-inspection" data-delete-id="${esc(x.id)}">Excluir</button>`:''}</div></div>`}
 function deleteInspection(id){
   const row=visibleInspections().find(item=>item.id===id);
   if(!row)return;
