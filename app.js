@@ -106,6 +106,7 @@ function cacheInspectionMedia(rows){
 async function displayPhoto(img,src){
  const load=url=>new Promise((resolve,reject)=>{img.onload=resolve;img.onerror=reject;img.src=url});
  try{
+  if(typeof src==='string' && src.startsWith('local-photo:'))src=await cachedPhoto(src);
   if(!portablePhoto(src))throw Error('URL ausente ou exclusiva de outro aparelho');
   if(src.startsWith('data:')){await load(src);return}
   if(!fieldSwitch.checked && navigator.onLine){
@@ -163,11 +164,6 @@ function showPage(id){if(id!=='companies' && !$('#companies').classList.contains
 let storageReady=false;
 async function start(){
  load();
- await prepareAlbums(state.inspections,true);
- if(window.indexedDB){
-  try{await prepareAlbums(state.inspections);if(photoKeys.size)persist()}
-  catch{toast('As fotos anteriores continuam no armazenamento local.')}
- }
  storageReady=true;
  state.pending ||= {};if(!state.migrated){state.tech=null;for(const table of ['companies','inspections'])for(const row of state[table]){row.id ||= createUUID();(state.pending[table] ||= {})[row.id]=createUUID()}state.migrated=true;persist()}synchronize();if(state.tech){$('#login').classList.add('hidden');$('#app').classList.remove('hidden');setTech()}else{$('#login').classList.remove('hidden')}}
 function fullName(name){return accountNames.get(accountId(name)) || name}
@@ -204,7 +200,7 @@ function renderDashboard(){
     return created >= monday && created <= now;
   }).length;
   $('#weekCount').textContent = '+' + weekly + ' esta semana';
-  const modified = row => Date.parse(row.updated || row.created) || 0;
+  const modified = row => Date.parse(row.updated || row.updated_at || row.created) || 0;
   const recent = rows.slice().reverse().sort((a,b)=>modified(b)-modified(a)).slice(0,4);
   $('#recentList').innerHTML = recent.length ? recent.map(row=>itemHTML(row)).join('') : '<div class="empty">Nenhuma inspeção cadastrada. Comece criando uma nova.</div>';
 }
@@ -218,16 +214,37 @@ document.addEventListener('click',async event=>{
   const id=button.dataset.editId || button.dataset.reportId;
   if(!id)return;
   if(!fieldSwitch.checked && navigator.onLine && state.tech?.token && cloud.publishableKey){
-    statusText('Atualizando inspeção…');
-    if(activeSync)await activeSync;
+    const ticket=state.tech.token;
+    try{
+      if(!state.pending.inspections?.[id]){
+        const row=await readDetail(id,ticket);
+        if(request!==openRequest || ticket!==state.tech?.token)return;
+        if(!row){toast('Inspeção indisponível no servidor.');synchronize();return}
+        const index=state.inspections.findIndex(item=>item.id===id);
+        if(index<0 || state.pending.deletions?.[id])return;
+        if(!state.pending.inspections?.[id]){
+          state.inspections[index]=row;serverRows.set(id,row);persist();cacheInspectionMedia([row]);
+        }
+      }
+    }catch(error){
+      if(request!==openRequest)return;
+      if(error.code!=='PGRST202')toast(error.message);
+    }
     if(request!==openRequest)return;
-    const updated=await synchronize();
-    if(request!==openRequest)return;
-    if(!updated)toast('Falha ao atualizar. Abrindo os dados disponíveis neste dispositivo.');
   }
+  if(!hasInspectionDetail(id))return;
+  const local=state.inspections.find(row=>row.id===id);
+  if(!local)return;
+  await prepareAlbums([local],true);
+  if(request!==openRequest)return;
   if(button.dataset.editId)editInspection(id);
   else printReport(id);
 });
+function hasInspectionDetail(id){
+  if(!state.inspections.find(row=>row.id===id)?.summaryOnly)return true;
+  toast('O detalhe desta inspeção precisa ser baixado com conexão antes do uso offline.');
+  return false;
+}
 function uploadStatus(row){
   if(!state.pending.inspections?.[row.id])return '';
   const media=row.signature || row.photos?.length || row.environments?.some(env=>env.photos?.length);
@@ -371,7 +388,7 @@ $('#companyForm').onsubmit=e=>{
 function renderQuestionnaire(saved={}){$('#visitQuestionnaire').innerHTML=visitQuestions.map(([i,q],index)=>`<div class="question-row"><span>${index+1}. ${esc(q)}</span><div class="answer-options"><label><input type="radio" name="question_${i}" value="Sim" ${(saved[i]==='Sim')?'checked':''}> Sim</label><label><input type="radio" name="question_${i}" value="Não" ${(saved[i]==='Não')?'checked':''}> Não</label><label><input type="radio" name="question_${i}" value="N/A" ${(saved[i]==='N/A')?'checked':''}> N/A</label></div></div>`).join('')}
 function readQuestionnaire(){let a={};visitQuestions.forEach(([i])=>{let v=$(`[name=\"question_${i}\"]:checked`);if(v)a[i]=v.value});return a}
 function newInspection(){clearTimeout(saveTimer);envIndex=0;current={id:createUUID(),status:'Rascunho',tech:state.tech.name,created:new Date().toISOString(),environments:[{id:createUUID()}],risks:{}};photos=[];signatureData='';$('#inspectionForm').reset();$('#fDate').value=new Date().toLocaleDateString('pt-BR');$('#fEvaluator').value=fullName(state.tech.name);renderCompanies();renderEnvironments();renderQuestionnaire();renderRiskGroups();showPage('editor');step=0;loadEnvironment();showStep();autoSave()}
-function editInspection(id){clearTimeout(saveTimer);envIndex=0;current=cloneRecord(visibleInspections().find(x=>x.id===id));if(!current)return;photos=current.photos||[];signatureData=current.signature||'';fillForm(current);renderEnvironments(current.environments);renderQuestionnaire(current.questionnaire||{});renderRiskGroups(current.risks);showPage('editor');step=0;loadEnvironment();showStep();rememberEditor()}
+function editInspection(id){if(!hasInspectionDetail(id))return;clearTimeout(saveTimer);envIndex=0;current=cloneRecord(visibleInspections().find(x=>x.id===id));if(!current)return;photos=current.photos||[];signatureData=current.signature||'';fillForm(current);renderEnvironments(current.environments);renderQuestionnaire(current.questionnaire||{});renderRiskGroups(current.risks);showPage('editor');step=0;loadEnvironment();showStep();rememberEditor()}
 $('#newInspection').onclick=newInspection;
 $('#newInspection2').onclick=newInspection;
 $('#backToInspections').onclick=()=>{
@@ -911,7 +928,7 @@ function riskReport(risks){
  });
  return `<h3 class="section-title">${esc($('#riskSectionTitle').textContent)}</h3>${groups.join('')}`;
 }
-function printReport(id){let x=visibleInspections().find(i=>i.id===id);if(!x)return;const media=[];const company=inspectionCompany(x)||{};const envs=(x.environments?.length?x.environments:[{}]).map((item,i)=>{
+function printReport(id){if(!hasInspectionDetail(id))return;let x=visibleInspections().find(i=>i.id===id);if(!x)return;const media=[];const company=inspectionCompany(x)||{};const envs=(x.environments?.length?x.environments:[{}]).map((item,i)=>{
  const e=!x.envVersion && i===0?{...x,...item}:item;
  if(!x.envVersion && i===0 && x.photos?.length)e.photos=[...new Set([...(item.photos||[]),...x.photos])];
  const rows=[['Construção',e.construction],['Piso',e.floor],['Iluminação',e.light],['Ventilação',e.vent],['Ruído (dB)',e.noise],['Lux',e.lux],['Máquinas',e.machines],['Descrição do GHE',e.description],['Descrição das atividades do GHE',e.environmentActivities ?? e.activities],['Quantidade',e.count],['Observações',e.notes],['Observações dos riscos',e.riskNotes],['Plano de ação',e.actionPlan],['EPI sugerido',e.suggestedPpe]];

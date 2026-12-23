@@ -49,7 +49,8 @@ statusText('Aguardando sincronização');
 async function rpc(name, body, retryRead=true) {
   if (fieldSwitch.checked) throw new TypeError('Modo Campo ativo.');
   const controller=new AbortController();
-  const timer=setTimeout(()=>controller.abort(),['read','save'].includes(name)?120000:20000);
+  const read=name==='read' || name==='read_page' || name==='read_inspection';
+  const timer=setTimeout(()=>controller.abort(),read || name==='save'?120000:20000);
   try {
     const response = await fetch(cloud.url + '/rest/v1/rpc/cs_' + name, {
       method:'POST', cache:'no-store', headers:{apikey:cloud.publishableKey,'Content-Type':'application/json'},
@@ -62,7 +63,7 @@ async function rpc(name, body, retryRead=true) {
       const problem=await response.json().catch(()=>({}));
       const code=typeof problem?.code==='string' && /^[A-Z0-9_]{2,32}$/i.test(problem.code)?problem.code:'';
       const detail='cs_'+name+' · HTTP '+response.status+(code?' · '+code:'');
-      if(name==='read' && retryRead && [502,503,504].includes(response.status) &&
+      if(read && retryRead && [502,503,504].includes(response.status) &&
          !fieldSwitch.checked && navigator.onLine && state.tech?.token===body.ticket){
         await new Promise(resolve=>setTimeout(resolve,1000));
         if(!fieldSwitch.checked && navigator.onLine && state.tech?.token===body.ticket)return rpc(name,body,false);
@@ -75,7 +76,8 @@ async function rpc(name, body, retryRead=true) {
       else if([502,503,504].includes(response.status))reason='Falha temporária na API';
       else if(response.status>=500)reason='Erro ao executar a operação no Supabase';
       const Failure=response.status>=500?TypeError:Error;
-      throw new Failure(reason+' ('+detail+')');
+      const error=new Failure(reason+' ('+detail+')');
+      error.code=code;throw error;
     }
     return await response.json();
   } catch(error) {
@@ -155,8 +157,57 @@ function mergeInspection(base,local,remote,key){
  }
  return local;
 }
+let syncAfter=0, timeoutDelay=1000;
+async function readDetail(id,ticket){
+  const row=await rpc('read_inspection',{ticket,inspection_id:id});
+  if(row && window.indexedDB)await prepareAlbums([row]);
+  return row;
+}
+async function readIndex(ticket){
+  let after=null, size=64, data;
+  const cached=new Map(state.inspections.map(row=>[row.id,row]));
+  do{
+    let page;
+    try{page=await rpc('read_page',{ticket,after_id:after,page_size:size})}
+    catch(error){
+      if(!after && error.code==='PGRST202'){
+        const legacy=await rpc('read',{ticket});
+        if(window.indexedDB)await prepareAlbums(legacy.inspections);
+        return legacy;
+      }
+      if(error.code!=='57014' || size<=8)throw error;
+      await new Promise(resolve=>setTimeout(resolve,64000/size));
+      size/=2;continue;
+    }
+    if(fieldSwitch.checked || state.tech?.token!==ticket)throw Error('Sessão de leitura alterada.');
+    data ||= {...page,inspections:[]};
+    for(const summary of page.inspections){
+      const local=cached.get(summary.id);
+      const inUse=current?.id===summary.id || history.state?.reportId===summary.id || state.pending.inspections?.[summary.id];
+      if(inUse && (local?.updated_at!==summary.updated_at || state.pending.inspections?.[summary.id])){
+        const full=await readDetail(summary.id,ticket);
+        if(full)data.inspections.push(full);
+      }else{
+        data.inspections.push({...summary,summaryOnly:true});
+      }
+    }
+    if(!after && page.inspections.length===size){
+      const known=new Set(state.inspections.map(row=>row.id));
+      for(const row of data.inspections){
+        if(!known.has(row.id) && !state.pending.deletions?.[row.id])state.inspections.push(row);
+      }
+      renderDashboard();renderInspections();
+    }
+    if(page.inspections.length<size)break;
+    const cursor=page.inspections[page.inspections.length-1].id;
+    if(cursor===after)throw Error('Página de inspeções repetida.');
+    after=cursor;
+  }while(true);
+  return data;
+}
 function synchronize() {
   try{maintainRealtime()}catch{console.warn('Canal Realtime indisponível. Sincronização por HTTP ativa.')}
+  if(Date.now()<syncAfter)return Promise.resolve(false);
   if(activeSync){syncAgain=true;return activeSync}
   activeSync=runSync().finally(()=>{
     activeSync=null;
@@ -182,8 +233,7 @@ async function runSync() {
       if(await rpc('delete_inspection',args)!==true)throw new Error('Exclusão sem confirmação do servidor.');
       notifyDevices();sentDeletes.push(id);
     }
-    const data=await rpc('read',{ticket:state.tech.token});
-    if(window.indexedDB)await prepareAlbums(data.inspections);
+    const data=await readIndex(state.tech.token);
     if(!Array.isArray(data.deleted_inspections))throw new Error('Atualize o SQL de sincronização no Supabase.');
     const deleted=new Set(data.deleted_inspections);
     const remoteIds=new Set(data.inspections.map(row=>row.id));
@@ -211,6 +261,14 @@ async function runSync() {
           autoSave();merged.set(row.id,state.inspections.find(item=>item.id===row.id));
         }
         const previous=merged.get(row.id);
+        if(table==='inspections' && row.summaryOnly){
+          if(!state.pending.inspections?.[row.id]){
+            // Keep the revision of the full offline copy until its detail is fetched.
+            merged.set(row.id,previous && !previous.summaryOnly ?
+              {...previous,...row,summaryOnly:undefined,updated_at:previous.updated_at} : row);
+          }
+          continue;
+        }
         if(table==='inspections' && state.pending.inspections?.[row.id]){
           const base=serverRows.get(row.id);
           const local=base && previous?mergeInspection(base,previous,row):previous;
@@ -252,6 +310,7 @@ async function runSync() {
         let saved;
         if(table==='inspections'){sendingInspection=id;renderDashboard();renderInspections()}
         try {
+          if(table==='inspections')await prepareAlbums([row]);
           if(table==='inspections' && [row,...(row.environments||[])].some(env=>env.photos?.some(src=>!portablePhoto(src)))){
             throw Error('Foto sem dados transferíveis. Reanexe no aparelho de origem.');
           }
@@ -274,9 +333,15 @@ async function runSync() {
       notifyDevices();syncAgain=true;
     }
     if(uploadError)throw uploadError;
+    timeoutDelay=1000;
     statusText('Sincronizado · '+new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}));
     return true;
   } catch(error) {
+    if(error.code==='57014'){
+      timeoutDelay=Math.min(120000,timeoutDelay*2);
+      syncAfter=Date.now()+timeoutDelay;syncAgain=false;
+      clearTimeout(syncTimer);syncTimer=setTimeout(synchronize,timeoutDelay+1);
+    }
     for(const row of visibleInspections())if(state.pending.inspections?.[row.id])failedUploads.add(row.id);
     statusText('Sincronização pendente · '+error.message);
     return false;

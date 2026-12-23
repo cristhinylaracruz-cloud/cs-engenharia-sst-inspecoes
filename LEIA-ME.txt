@@ -5,6 +5,7 @@ A publicação é estática. No GitHub Pages selecione a branch e a pasta / (roo
 Configuração do banco
 1. Em config.js, preencha publishableKey com a chave pública do projeto. A URL já está preenchida.
 2. Execute supabase.sql no SQL Editor. As funções usam IDs text, inspections.payload jsonb e team_users.username/role/password_hash. A migração exige IDs únicos e usernames únicos sem distinguir maiúsculas de minúsculas.
+Para a v61, execute também read-v61.sql no SQL Editor. Ele instala a listagem paginada e a leitura individual. O aplicativo identifica as funções automaticamente na próxima sincronização.
 3. As contas existentes são preservadas. O login aceita bcrypt ou SHA-256 hexadecimal simples e converte SHA-256 para bcrypt após validar a senha. O script retira acesso direto das funções anon e authenticated às três tabelas. Publique os ficheiros atualizados juntamente com a alteração do banco.
 4. Teste em dois navegadores. Entre como Marcia, crie empresa e inspeção, preencha dois ambientes e finalize. No segundo, entre como Gabriel. O painel atualiza até 30 segundos depois. Jhon vê as próprias inspeções. Empresas são compartilhadas. Repita com o primeiro navegador offline e restabeleça a conexão.
 
