@@ -103,7 +103,37 @@ function mark(table, row) {
 function visibleInspections() {
   return state.inspections.filter(row=>state.tech?.role==='master' || String(row.tech).toLowerCase()===state.tech?.name.toLowerCase());
 }
+const serverRows=new Map();
+function sameValue(a,b){
+ return a===b || (a && b && typeof a==='object' && typeof b==='object' && JSON.stringify(a)===JSON.stringify(b));
+}
+// Keep local edits and take server changes to fields the editor left untouched.
+function mergeInspection(base,local,remote,key){
+ if(sameValue(local,base))return remote;
+ if(sameValue(remote,base) || sameValue(local,remote))return local;
+ if(Array.isArray(local) && Array.isArray(remote)){
+  const before=Array.isArray(base)?base:[];
+  if(key==='environments'){
+   const byId=list=>new Map(list.map((v,i)=>[v.id||'legacy-'+i,v]));
+   const old=byId(before),edited=byId(local),incoming=byId(remote);
+   return [...new Set([...incoming.keys(),...edited.keys()])]
+    .filter(id=>!old.has(id) || (edited.has(id) && incoming.has(id)))
+    .map(id=>mergeInspection(old.get(id),edited.get(id),incoming.get(id)));
+  }
+  if(key==='photos')return [...new Set([...remote.filter(v=>!before.includes(v)||local.includes(v)),...local.filter(v=>!before.includes(v))])];
+ }
+ if(local && remote && !Array.isArray(local) && !Array.isArray(remote) && typeof local==='object' && typeof remote==='object'){
+  const result={};
+  for(const field of new Set([...Object.keys(local),...Object.keys(remote)])){
+   const value=mergeInspection(base?.[field],local[field],remote[field],field);
+   if(value!==undefined)result[field]=value;
+  }
+  return result;
+ }
+ return local;
+}
 function synchronize() {
+  maintainRealtime();
   if(activeSync){syncAgain=true;return activeSync}
   activeSync=runSync().finally(()=>{
     activeSync=null;
@@ -127,12 +157,18 @@ async function runSync() {
       if(accountId(actor)!==accountId(state.tech.name) && state.tech.role!=='master')continue;
       const args={ticket:state.tech.token,inspection_id:id,inspection_owner:entry.owner || actor};
       if(await rpc('delete_inspection',args)!==true)throw new Error('Exclusão sem confirmação do servidor.');
-      sentDeletes.push(id);
+      notifyDevices();sentDeletes.push(id);
     }
     const data=await rpc('read',{ticket:state.tech.token});
     if(window.indexedDB)await prepareAlbums(data.inspections);
     if(!Array.isArray(data.deleted_inspections))throw new Error('Atualize o SQL de sincronização no Supabase.');
     const deleted=new Set(data.deleted_inspections);
+    const remoteIds=new Set(data.inspections.map(row=>row.id));
+    for(const row of visibleInspections()){
+      if(!remoteIds.has(row.id) && !state.pending.inspections?.[row.id])deleted.add(row.id);
+    }
+    const reportId=document.querySelector('#reportPreview').open && history.state?.reportId;
+    const previousReport=reportId && state.inspections.find(row=>row.id===reportId);
     for(const c of data.company_history || [])rememberCompany(c);
     const removedCompanies=new Set(data.deleted_companies || []);
     for(const id of removedCompanies){
@@ -148,15 +184,14 @@ async function runSync() {
       for (const row of data[table]) {
         if(table==='companies' && state.pending.companyDeletes?.[row.id])continue;
         if(table==='inspections' && Object.prototype.hasOwnProperty.call(state.pending.deletions || {},row.id))continue;
-        const refreshEditor=table==='inspections' && current?.id===row.id &&
-          current.environments?.some((env,i)=>row.deletedEnvironmentIds?.includes(env.id || 'legacy-'+i));
-        let selectedId;
-        if(refreshEditor){
-          selectedId=current.environments[envIndex]?.id;
-          if(saveTimer){autoSave();merged.set(row.id,current);}
+        if(table==='inspections' && current?.id===row.id && saveTimer){
+          autoSave();merged.set(row.id,state.inspections.find(item=>item.id===row.id));
         }
+        const previous=merged.get(row.id);
         if(table==='inspections' && state.pending.inspections?.[row.id]){
-          const local=merged.get(row.id);
+          const base=serverRows.get(row.id);
+          const local=base && previous?mergeInspection(base,previous,row):previous;
+          if(local)merged.set(row.id,local);
           if(local && row.deletedEnvironmentIds?.length){
             const deletedIds=new Set([...row.deletedEnvironmentIds,...(local.deletedEnvironmentIds||[])]);
             const remaining=(local.environments||[]).filter((env,i)=>!deletedIds.has(env.id || 'legacy-'+i));
@@ -166,25 +201,26 @@ async function runSync() {
           }
         }
         if(!state.pending[table]?.[row.id])merged.set(row.id,row);
-        if(refreshEditor){
-          current=cloneRecord(merged.get(row.id));
-          envIndex=Math.max(0,current.environments.findIndex(env=>env.id===selectedId));
-          fillForm(current);renderEnvironments();loadEnvironment();
-          toast('Os GHEs foram atualizados após uma exclusão em outro dispositivo.');
+        if(table==='inspections'){
+          serverRows.set(row.id,row);
+          if(current?.id===row.id && !sameValue(previous,merged.get(row.id)))editorRefresh=true;
         }
       }
       if(table==='inspections')for(const id of deleted){
-        merged.delete(id);
+        merged.delete(id);serverRows.delete(id);
         if(state.pending.inspections)delete state.pending.inspections[id];
         if(current?.id===id){
-          clearTimeout(saveTimer);saveTimer=null;current=null;
-          showPage('inspections');toast('Esta inspeção foi excluída.');
+          deletedEditor=id;clearTimeout(saveTimer);saveTimer=null;
         }
       }
       if(table==='companies')for(const id of removedCompanies)merged.delete(id);
       state[table]=Array.from(merged.values());
     }
-    persist(); renderDashboard(); renderCompanies(); renderInspections();
+    if(reportId && history.state?.reportId===reportId){
+      if(deleted.has(reportId))returnFromReport();
+      else if(!sameValue(previousReport,state.inspections.find(row=>row.id===reportId)))printReport(reportId);
+    }
+    cacheInspectionMedia(visibleInspections());refreshOpenEditor();persist(); renderDashboard(); renderCompanies(); renderInspections();
 
     for (const table of ['companies','inspections']) {
       for (const [id,version] of Object.entries(state.pending[table] || {})) {
@@ -197,6 +233,7 @@ async function runSync() {
             throw Error('Foto sem dados transferíveis. Reanexe no aparelho de origem.');
           }
           saved=await rpc('save',{ticket:state.tech.token,kind:table,record_data:row});
+          if(saved===true){notifyDevices();if(table==='inspections')serverRows.set(id,cloneRecord(row))}
           if(table==='inspections' && saved!==true)throw new Error('Envio sem confirmação.');
         } catch(error) {
           if(table!=='inspections')throw error;
@@ -211,7 +248,7 @@ async function runSync() {
     for(const [id,snapshot] of Object.entries(state.pending.companyDeletes || {})){
       if(!Array.isArray(data.deleted_companies))throw new Error('Atualize o SQL do Supabase para sincronizar a exclusão de empresas.');
       if(await rpc('delete_company',{ticket:state.tech.token,company_id:id,snapshot})!==true)throw new Error('Exclusão da empresa pendente.');
-      syncAgain=true;
+      notifyDevices();syncAgain=true;
     }
     if(uploadError)throw uploadError;
     statusText('Sincronizado · '+new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}));
@@ -223,6 +260,6 @@ async function runSync() {
   } finally {renderDashboard();renderInspections()}
 }
 window.addEventListener('online',synchronize);
-window.addEventListener('offline',()=>statusText('Offline · dados locais'));
+window.addEventListener('offline',()=>{maintainRealtime();statusText('Offline · dados locais')});
 setInterval(()=>{if(!document.hidden && !fieldSwitch.checked)synchronize()},30000);
 
