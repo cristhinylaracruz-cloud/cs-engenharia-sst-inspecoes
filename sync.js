@@ -32,8 +32,22 @@ const cloud = { ...window.CS_SUPABASE };
 if (cloud.publishableKey?.startsWith('[')) cloud.publishableKey = '';
 let activeSync, syncAgain = false, syncTimer, sendingInspection;
 const failedUploads=new Set();
-function statusText(message) { $('#connection').textContent = message; }
+const fieldSwitch = document.querySelector('#fieldMode');
+fieldSwitch.checked = localStorage.getItem('conformare.fieldMode') === 'true';
+fieldSwitch.onchange = () => {
+  localStorage.setItem('conformare.fieldMode', String(fieldSwitch.checked));
+  clearTimeout(syncTimer);
+  statusText('Aguardando sincronização');
+  synchronize();
+};
+function statusText(message) {
+  const badge = document.querySelector('#connection');
+  document.querySelector('#connectionText').textContent = fieldSwitch.checked ? 'Modo Campo · Offline' : message;
+  badge.classList.toggle('synced', !fieldSwitch.checked && message.startsWith('Sincronizado ·'));
+}
+statusText('Aguardando sincronização');
 async function rpc(name, body) {
+  if (fieldSwitch.checked) throw new TypeError('Modo Campo ativo.');
   const controller=new AbortController();
   const timer=setTimeout(()=>controller.abort(),['read','save'].includes(name)?120000:20000);
   try {
@@ -61,7 +75,7 @@ async function login(event) {
     const key=savedKey(name);
     const digest = await verifier(name,password);
     let token = null, role = state.roles?.[key] || (name==='gabriel'?'master':'tech');
-    if (cloud.publishableKey && navigator.onLine) {
+    if (cloud.publishableKey && navigator.onLine && !fieldSwitch.checked) {
       try {
         const session = await rpc('login',{username:name,pass:password});
         if (!session || typeof session.token !== 'string' || !['tech','master'].includes(session.role)) throw new Error('Credenciais recusadas.');
@@ -83,7 +97,8 @@ async function login(event) {
 }
 function mark(table, row) {
   (state.pending[table] ||= {})[row.id] = createUUID();
-  persist(); clearTimeout(syncTimer); syncTimer=setTimeout(synchronize,900);
+  persist(); clearTimeout(syncTimer);
+  if (!fieldSwitch.checked) syncTimer=setTimeout(synchronize,900);
 }
 function visibleInspections() {
   return state.inspections.filter(row=>state.tech?.role==='master' || String(row.tech).toLowerCase()===state.tech?.name.toLowerCase());
@@ -97,7 +112,9 @@ function synchronize() {
   return activeSync;
 }
 async function runSync() {
+
   if (!storageReady || !state.tech) return;
+  if (fieldSwitch.checked) { statusText('Modo Campo · Offline'); return; }
   if (!cloud.publishableKey || !navigator.onLine || !state.tech.token) {
     statusText(!cloud.publishableKey?'Modo local · chave pendente':!navigator.onLine?'Offline · dados locais':'Entre novamente para sincronizar'); return;
   }
@@ -176,6 +193,9 @@ async function runSync() {
         let saved;
         if(table==='inspections'){sendingInspection=id;renderDashboard();renderInspections()}
         try {
+          if(table==='inspections' && [row,...(row.environments||[])].some(env=>env.photos?.some(src=>!portablePhoto(src)))){
+            throw Error('Foto sem dados transferíveis. Reanexe no aparelho de origem.');
+          }
           saved=await rpc('save',{ticket:state.tech.token,kind:table,record_data:row});
           if(table==='inspections' && saved!==true)throw new Error('Envio sem confirmação.');
         } catch(error) {
@@ -194,7 +214,7 @@ async function runSync() {
       syncAgain=true;
     }
     if(uploadError)throw uploadError;
-    statusText('Sincronizado · '+new Date().toLocaleTimeString('pt-BR'));
+    statusText('Sincronizado · '+new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}));
     return true;
   } catch(error) {
     for(const row of visibleInspections())if(state.pending.inspections?.[row.id])failedUploads.add(row.id);
@@ -204,5 +224,5 @@ async function runSync() {
 }
 window.addEventListener('online',synchronize);
 window.addEventListener('offline',()=>statusText('Offline · dados locais'));
-setInterval(()=>{if(!document.hidden)synchronize()},30000);
+setInterval(()=>{if(!document.hidden && !fieldSwitch.checked)synchronize()},30000);
 

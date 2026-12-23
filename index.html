@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#153d32">
+<meta name="theme-color" content="#0F3B2E">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -25,20 +25,20 @@
   </section>
 </div>
 <div id="app" class="hidden">
-<header class="topbar"><div class="brand"><img class="header-logo" src="assets/logo-conformare-check.jpg" alt="Conformare Check"><div><b>Conformare Check</b><small>Inspecione. Identifique. Resolva. Evolua.</small></div></div><div class="top-actions"><span id="connection" class="status">● Offline disponível</span><button id="logout" class="ghost">Sair</button></div></header>
+<header class="topbar"><div class="brand"><img class="header-logo" src="assets/logo-conformare-check.jpg" alt="Conformare Check"><div><b>Conformare Check</b><small>Inspecione. Identifique. Resolva. Evolua.</small></div></div><div class="top-actions"><span id="connection" role="status" class="status"><i class="connection-dot" aria-hidden="true"></i><span id="connectionText">Offline · dados locais</span></span><button id="logout" class="ghost">Sair</button></div></header>
 <div class="shell">
 <aside class="sidebar">
   <div class="profile"><div class="avatar" id="avatar">T</div><div><b id="profileName">Técnico</b><small><span id="role"></span></small></div></div>
   <button class="nav active" data-page="dashboard">▦ <span>Painel Inicial</span></button>
   <button class="nav" data-page="inspections">▤ <span>Inspeções</span></button>
   <button class="nav" data-page="companies">▣ <span>Empresas</span></button>
-  <div class="side-note"><b>Modo de Trabalho</b><p>Os dados ficam disponíveis offline.</p></div>
+  <label class="side-note"><span><b>Modo de Trabalho</b><small>Modo Campo / Offline</small></span><input type="checkbox" role="switch" id="fieldMode"></label>
 </aside>
 <main>
 <section id="dashboard" class="page">
-  <div class="page-heading"><div><p class="eyebrow">VISÃO GERAL</p><h1>Painel Inicial</h1><p class="muted">Bem-vindo(a), <span id="helloName">técnico</span>.</p></div></div>
-  <div class="stats"><article><small>Total de inspeções</small><strong id="totalCount">0</strong></article><article><small>Em andamento</small><strong id="draftCount">0</strong></article><article><small>Finalizadas</small><strong id="doneCount">0</strong></article></div>
-  <div class="panel"><div class="panel-head"><h2>Atividades Recentes</h2><button class="text-btn" data-goto="inspections">Ver Todas</button></div><div id="recentList" class="empty">Nenhuma inspeção cadastrada. Comece criando uma nova.</div></div>
+  <div class="page-heading"><div><p class="eyebrow">VISÃO GERAL</p><h1>Painel Inicial</h1><p class="muted">Bem-vindo(a), <span id="helloName">técnico</span>.</p></div><button class="primary" id="newInspection">+ Nova Inspeção</button></div>
+  <div class="stats"><article><span class="metric-icon" aria-hidden="true">▤</span><small>Total de inspeções</small><strong id="totalCount">0</strong><span class="week-count" id="weekCount"></span></article><article><span class="metric-icon" aria-hidden="true">◷</span><small>Em andamento</small><strong id="draftCount">0</strong></article><article><span class="metric-icon" aria-hidden="true">✓</span><small>Finalizadas</small><strong id="doneCount">0</strong></article></div>
+  <div class="panel"><div class="panel-head"><h2>Atividades Recentes</h2><button class="text-btn" data-goto="inspections">Ver Todas</button></div><div id="recentList">Nenhuma inspeção cadastrada. Comece criando uma nova.</div></div>
 </section>
 <section id="inspections" class="page hidden">
  <div class="page-heading"><div><p class="eyebrow">ACOMPANHAMENTO</p><h1>Inspeções</h1><p class="muted">Rascunhos e avaliações concluídas neste dispositivo.</p></div><button class="primary" id="newInspection2">＋ Nova Inspeção</button></div>
@@ -56,7 +56,7 @@
  </div>
  <form id="inspectionForm">
  <div class="environment-tools hidden" id="environmentPicker"><label id="envChoice">GHE Selecionado<select id="envSelect"></select></label></div><div class="step-tabs" id="stepTabs"><button type="button" class="selected" data-step="0">1. Identificação</button><button type="button" data-step="1">2. GHE</button><button type="button" data-step="2">3. Colaboradores</button><button type="button" data-step="3">4. Riscos</button><button type="button" data-step="4">5. EPI / EPC</button><button type="button" data-step="5">6. Finalização</button></div>
- <div class="panel step" data-panel="0"><h2>Identificação da Inspeção</h2><div class="form-grid"><div><div class="company-picker"><label for="fCompany">Empresa</label><input id="fCompany" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="companyOptions" autocomplete="off" placeholder="Selecione ou cadastre uma empresa"><div id="companyOptions" role="listbox" aria-label="Empresas" hidden></div></div><button type="button" id="registerCompany" class="text-btn">Cadastrar nova empresa</button></div><label>Data da Inspeção<input id="fDate" type="text" inputmode="numeric" maxlength="10" placeholder="dd/mm/aaaa" required></label><label>Responsável pela Empresa<input id="fCompanyContact"></label><label class="span2">Objetivo / Tipo de Visita<textarea id="fObjective" rows="3"></textarea></label></div><h2>Questionário do GHE</h2><p class="muted small">Responda conforme a visita. Quando a pergunta não se aplicar, selecione “Não se aplica”.</p><div id="visitQuestionnaire" class="questionnaire"></div></div>
+ <div class="panel step" data-panel="0"><h2>Identificação da Inspeção</h2><div class="editor-status"><span id="editorStatus"></span><button type="button" class="secondary hidden" id="reopenInspection">Reabrir inspeção</button></div><div class="form-grid"><div><div class="company-picker"><label for="fCompany">Empresa</label><input id="fCompany" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="companyOptions" autocomplete="off" placeholder="Selecione ou cadastre uma empresa"><div id="companyOptions" role="listbox" aria-label="Empresas" hidden></div></div><button type="button" id="registerCompany" class="text-btn">Cadastrar nova empresa</button></div><label>Data da Inspeção<input id="fDate" type="text" inputmode="numeric" maxlength="10" placeholder="dd/mm/aaaa" required></label><label>Responsável pela Empresa<input id="fCompanyContact"></label><label class="span2">Objetivo / Tipo de Visita<textarea id="fObjective" rows="3"></textarea></label></div><h2>Questionário do GHE</h2><p class="muted small">Responda conforme a visita. Quando a pergunta não se aplicar, selecione “Não se aplica”.</p><div id="visitQuestionnaire" class="questionnaire"></div></div>
  <div class="panel step hidden" data-panel="1"><div class="panel-head"><h2>GHE/GES</h2></div><div id="environments"></div></div>
  <div class="panel step hidden" data-panel="2"><h2>Colaboradores</h2><div class="form-grid"><label>Quantidade de Colaboradores<input id="fCount" type="number" min="0" value="0"></label><div class="span2"><div id="workerRows"></div><button type="button" class="secondary" id="addWorker">+ Adicionar linha</button></div></div></div>
  <div class="panel step hidden" data-panel="3"><h2 id="riskSectionTitle" style="margin-top:26px">Riscos Ocupacionais</h2><p class="muted small">Marque os grupos identificados e descreva os agentes, fontes e observações. A classificação e avaliação técnica devem ser validadas pelo profissional responsável.</p><div id="riskGroups" class="risk-grid"></div><label class="block-label">Observações Gerais dos Riscos<textarea data-dictation id="fRiskNotes" rows="4"></textarea></label><label class="block-label">Plano de Ação<textarea id="fActionPlan" rows="4" placeholder="Descreva as adequações e medidas recomendadas"></textarea></label><label class="block-label">EPI Sugerido<textarea id="fSuggestedPpe" rows="3" placeholder="Ex.: botas, luvas, óculos de proteção"></textarea></label><div class="photo-tools"><h3>Registro Fotográfico da Inspeção</h3><p class="muted small">Registre evidências do GHE, máquinas, EPIs e situações de risco. As imagens ficam anexadas à inspeção.</p><div class="photo-actions"><button type="button" class="primary" id="openCamera">▣ Tirar Foto com a Câmera</button><label class="secondary upload-label">＋ Escolher Fotos<input id="fPhotos" type="file" accept="image/*" multiple></label></div><div id="photoPreview" class="photo-grid"></div></div></div>

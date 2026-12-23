@@ -40,19 +40,82 @@ async function storePhoto(data){
  });
  photoKeys.set(data,key);
 }
+function portablePhoto(src){
+ return /^data:image\/[\w.+-]+;base64,/i.test(src) || /^https?:\/\//i.test(src);
+}
+function normalizeAlbum(env){
+ const raw=env.photos, list=Array.isArray(raw)?raw:raw?[raw]:[];
+ const legacy=env.photo_url || env.image_url;
+ if(!list.length && !legacy)return;
+ env.photos=(list.length?list:[legacy]).map(v=>typeof v==='string'?v.trim():v?.url || v?.photo_url || v?.image_url || v?.src || '');
+}
+async function cachedPhoto(key){
+ const db=await openPhotoDatabase();
+ return new Promise((resolve,reject)=>{
+  const read=db.transaction('images').objectStore('images').get(key);
+  read.onsuccess=()=>resolve(read.result);read.onerror=()=>reject(read.error);
+ });
+}
+async function displayPhoto(img,src){
+ const load=url=>new Promise((resolve,reject)=>{img.onload=resolve;img.onerror=reject;img.src=url});
+ try{
+  if(!portablePhoto(src))throw Error('URL ausente ou exclusiva de outro aparelho');
+  if(src.startsWith('data:')){await load(src);return}
+  if(!fieldSwitch.checked && navigator.onLine){
+   try{
+    const response=await fetch(src,{signal:AbortSignal.timeout(20000)});
+    if(!response.ok)throw Error('HTTP '+response.status);
+    const reader=new FileReader(),blob=await response.blob();
+    const data=await new Promise((resolve,reject)=>{
+     reader.onload=()=>resolve(reader.result);reader.onerror=reject;reader.readAsDataURL(blob);
+    });
+    await load(data);
+    if(window.indexedDB){
+     try{
+      const db=await openPhotoDatabase();
+      db.transaction('images','readwrite').objectStore('images').put(data,'remote:'+src);
+     }catch{console.warn('Foto sem cache offline.')}
+    }
+    return;
+   }catch(error){
+    console.warn('Foto remota: verifique rede, CORS, URL expirada ou permissão.',error.message?.startsWith('HTTP ')?error.message:'');
+    try{await load(src);return}catch{}
+   }
+  }
+  const data=await cachedPhoto('remote:'+src);
+  if(!data)throw Error('sem cópia offline');
+  await load(data);
+ }catch(error){
+  console.warn('Foto indisponível:',error.message || 'falha de decodificação');
+  img.style.display='none';
+  const label=img.ownerDocument.createElement('span');label.textContent=(img.alt || 'Foto')+' indisponível neste dispositivo';img.after(label);
+ }finally{img.onload=null;img.onerror=null}
+}
 async function prepareAlbums(rows,loading=false){
  for(const row of rows)for(const env of [row,...(row.environments||[])]){
+  normalizeAlbum(env);
   if(!Array.isArray(env.photos))continue;
   for(const [i,src] of env.photos.entries()){
    if(typeof src!=='string')continue;
-   if(loading && src.startsWith('local-photo:')){
-    const db=await openPhotoDatabase();
-    const data=await new Promise((resolve,reject)=>{
-     const read=db.transaction('images').objectStore('images').get(src);
-     read.onsuccess=()=>resolve(read.result);read.onerror=()=>reject(read.error);
-    });
-    if(!data)throw Error('Foto local indisponível.');
-    env.photos[i]=data;photoKeys.set(data,src);
+   if(src.startsWith('local-photo:')){
+    try{
+     const data=await cachedPhoto(src);
+     if(!data)throw Error();
+     env.photos[i]=data;photoKeys.set(data,src);
+    }catch{console.warn('Foto sem cópia no IndexedDB deste dispositivo.')}
+   }else if(src.startsWith('blob:')){
+    try{
+     const response=await fetch(src);
+     if(!response.ok)throw Error();
+     const blob=await response.blob();
+     if(!blob.type.startsWith('image/'))throw Error();
+     const reader=new FileReader();
+     const data=await new Promise((resolve,reject)=>{
+      reader.onload=()=>resolve(reader.result);reader.onerror=reject;reader.readAsDataURL(blob);
+     });
+     if(window.indexedDB)await storePhoto(data);
+     env.photos[i]=data;
+    }catch{console.warn('Foto temporária expirada ou de outro dispositivo.')}
    }else if(!loading)await storePhoto(src);
   }
  }
@@ -90,7 +153,25 @@ function setTech(){let n=fullName(state.tech.name);$('#role').textContent=state.
 $('#loginForm').onsubmit=login;
 $('#logout').onclick=()=>{if(saveTimer && current)autoSave();state.tech=null;persist();location.reload()};
 $$('.nav').forEach(b=>b.onclick=()=>showPage(b.dataset.page));$$('[data-goto]').forEach(b=>b.onclick=()=>showPage(b.dataset.goto));
-function renderDashboard(){let a=visibleInspections();$('#totalCount').textContent=a.length;$('#draftCount').textContent=a.filter(x=>x.status!=='Finalizada').length;$('#doneCount').textContent=a.filter(x=>x.status==='Finalizada').length;let recent=a.slice(-4).reverse();$('#recentList').innerHTML=recent.length?recent.map(row=>itemHTML(row)).join(''):'<div class="empty">Nenhuma inspeção cadastrada. Comece criando uma nova.</div>'}
+function renderDashboard(){
+  const rows = visibleInspections();
+  const done = rows.filter(row => row.status === 'Finalizada').length;
+  $('#totalCount').textContent = rows.length;
+  $('#draftCount').textContent = rows.length - done;
+  $('#doneCount').textContent = done;
+  const now = new Date();
+  const monday = new Date(now);
+  monday.setHours(0,0,0,0);
+  monday.setDate(monday.getDate() - (monday.getDay()+6)%7);
+  const weekly = rows.filter(row => {
+    const created = Date.parse(row.created);
+    return created >= monday && created <= now;
+  }).length;
+  $('#weekCount').textContent = '+' + weekly + ' esta semana';
+  const modified = row => Date.parse(row.updated || row.created) || 0;
+  const recent = rows.slice().reverse().sort((a,b)=>modified(b)-modified(a)).slice(0,4);
+  $('#recentList').innerHTML = recent.length ? recent.map(row=>itemHTML(row)).join('') : '<div class="empty">Nenhuma inspeção cadastrada. Comece criando uma nova.</div>';
+}
 let openRequest=0;
 document.addEventListener('click',async event=>{
   const request=++openRequest;
@@ -100,7 +181,7 @@ document.addEventListener('click',async event=>{
   if(button.dataset.deleteId){deleteInspection(button.dataset.deleteId);return}
   const id=button.dataset.editId || button.dataset.reportId;
   if(!id)return;
-  if(navigator.onLine && state.tech?.token && cloud.publishableKey){
+  if(!fieldSwitch.checked && navigator.onLine && state.tech?.token && cloud.publishableKey){
     statusText('Atualizando inspeção…');
     if(activeSync)await activeSync;
     if(request!==openRequest)return;
@@ -119,7 +200,13 @@ function uploadStatus(row){
   if(failedUploads.has(row.id))return '<small>'+label+' · falha na sincronização <button type="button" class="secondary" data-retry-sync>Tentar novamente</button></small>';
   return '<small>'+label+' · envio pendente</small>';
 }
-function itemHTML(x, allowDelete=false){return `<div class="list-item"><div><b>${esc(x.company||'Empresa não informada')}</b><small>${esc(displayDate(x.date)||'Sem data')} · ${esc(x.status||'Rascunho')}</small>${uploadStatus(x)}</div><div class="item-actions"><button class="secondary" data-edit-id="${esc(x.id)}">Abrir</button><button class="secondary" data-report-id="${esc(x.id)}">Relatório / PDF</button>${allowDelete?`<button type="button" class="secondary delete-inspection" data-delete-id="${esc(x.id)}">Excluir</button>`:''}</div></div>`}
+function itemHTML(x, allowDelete=false){
+  const created = new Date(x.created || '');
+  const valid = Number.isFinite(created.getTime());
+  const date = displayDate(x.date) || (valid ? created.toLocaleDateString('pt-BR') : 'Sem data');
+  const time = valid ? created.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}) : 'Horário não registrado';
+  const company = (x.company || 'Empresa não informada').replace(/\b(?:asessoria|assesssoria|assesoria|acessoria)\b/gi,'Assessoria');
+  return `<div class="list-item"><div><b>${esc(company)}</b><div class="activity-meta"><small>ID: #${esc(x.id)} · ${esc(date)} · ${esc(time)}</small><span class="inspection-status ${x.status==='Finalizada'?'finished':''}">${esc(x.status||'Rascunho')}</span></div></div><div class="item-actions">${uploadStatus(x)}<button class="secondary" data-edit-id="${esc(x.id)}">Abrir</button><button class="primary" data-report-id="${esc(x.id)}"><span aria-hidden="true">▤</span> Relatório / PDF</button>${allowDelete?`<button type="button" class="secondary delete-inspection" data-delete-id="${esc(x.id)}">Excluir</button>`:''}</div></div>`}
 function deleteInspection(id){
   const row=visibleInspections().find(item=>item.id===id);
   if(!row)return;
@@ -249,6 +336,7 @@ function renderQuestionnaire(saved={}){$('#visitQuestionnaire').innerHTML=visitQ
 function readQuestionnaire(){let a={};visitQuestions.forEach(([i])=>{let v=$(`[name=\"question_${i}\"]:checked`);if(v)a[i]=v.value});return a}
 function newInspection(){clearTimeout(saveTimer);envIndex=0;current={id:createUUID(),status:'Rascunho',tech:state.tech.name,created:new Date().toISOString(),environments:[{id:createUUID()}],risks:{}};photos=[];signatureData='';$('#inspectionForm').reset();$('#fDate').value=new Date().toLocaleDateString('pt-BR');$('#fEvaluator').value=fullName(state.tech.name);renderCompanies();renderEnvironments();renderQuestionnaire();renderRiskGroups();showPage('editor');step=0;loadEnvironment();showStep();autoSave()}
 function editInspection(id){clearTimeout(saveTimer);envIndex=0;current=cloneRecord(visibleInspections().find(x=>x.id===id));if(!current)return;photos=current.photos||[];signatureData=current.signature||'';fillForm(current);renderEnvironments(current.environments);renderQuestionnaire(current.questionnaire||{});renderRiskGroups(current.risks);showPage('editor');step=0;loadEnvironment();showStep()}
+$('#newInspection').onclick=newInspection;
 $('#newInspection2').onclick=newInspection;
 $('#backToInspections').onclick=()=>{
   try{autoSave()}catch{return}
@@ -569,7 +657,8 @@ function loadEnvironment(){
   current.environments ||= [{}];if(!current.environments.length)current.environments.push({id:createUUID()});current.environments.forEach((item,i)=>item.id ||= "legacy-"+i);const e=current.environments[envIndex];
   if(!current.envVersion && envIndex===0){
     for(const key of ['workers','activities','workerRows'])if(e[key]===undefined && current[key]!==undefined)e[key]=current[key];
-    for(const key of [...envFields,'ppe','questionnaire','risks','photos']) if(current[key]!==undefined)e[key]=current[key];
+    for(const key of [...envFields,'ppe','questionnaire','risks']) if(current[key]!==undefined)e[key]=current[key];
+    if(current.photos?.length)e.photos=[...new Set([...(e.photos||[]),...current.photos])];
     current.envVersion=1;
   }
   for(const key of envFields) $('#'+ids[fields.indexOf(key)]).value=e[key]??'';
@@ -605,7 +694,19 @@ function updateEnvironmentControls(){
  const name=environments[envIndex].name;
  $('#managedEnvironment').textContent=gheLabel(envIndex,name);
 }
-function showStep(){cancelDictation();updateEnvironmentControls(); $$('.step').forEach((p,i)=>p.classList.toggle('hidden',i!==step));$$('#stepTabs button').forEach((b,i)=>b.classList.toggle('selected',i===step));$('#stepCount').textContent=`Etapa ${step+1} de 6`;$(`#prevStep`).disabled=step===0;$('#nextStep').classList.toggle('hidden',step===5);$('#finishInspection').classList.toggle('hidden',step!==5)}
+function updateEditorStatus(){
+  $('#editorStatus').textContent = 'Status: ' + (current?.status || 'Rascunho');
+  $('#reopenInspection').classList.toggle('hidden', current?.status !== 'Finalizada');
+}
+$('#reopenInspection').onclick = () => {
+  if (current?.status !== 'Finalizada') return;
+  current.status = 'Em andamento';
+  delete current.finished;
+  $('#fConfirm').checked = false;
+  autoSave();
+  updateEditorStatus();
+};
+function showStep(){updateEditorStatus();cancelDictation();updateEnvironmentControls(); $$('.step').forEach((p,i)=>p.classList.toggle('hidden',i!==step));$$('#stepTabs button').forEach((b,i)=>b.classList.toggle('selected',i===step));$('#stepCount').textContent=`Etapa ${step+1} de 6`;$(`#prevStep`).disabled=step===0;$('#nextStep').classList.toggle('hidden',step===5);$('#finishInspection').classList.toggle('hidden',step!==5)}
 $$('#stepTabs button').forEach(b=>b.onclick=()=>{autoSave();step=+b.dataset.step;showStep()});$('#prevStep').onclick=()=>{autoSave();step=Math.max(0,step-1);showStep()};$('#nextStep').onclick=()=>{autoSave();step=Math.min(5,step+1);showStep()};
 $('#finishInspection').onclick=()=>{if(!isoDate($('#fDate').value)){step=0;showStep();$('#fDate').focus();toast('Informe uma data válida em dd/mm/aaaa');return}if(!$('#fConfirm').checked){toast('Confirme a revisão antes de finalizar');return}autoSave();current.status='Finalizada';current.finished=new Date().toISOString();mark('inspections',current);toast('Inspeção finalizada neste dispositivo');showPage('inspections')};
 function encodePhoto(image,width,height){
@@ -705,7 +806,7 @@ function addBatchButton(container,environment){
  const images=Array.from(container.querySelectorAll('img'));
  if(images.length>1)container.append(photoDownloadButton(images[0],environment,0,images));
 }
-function renderPhotoPreview(){$('#photoPreview').innerHTML='';photos.forEach((src,i)=>{const wrap=document.createElement('div');wrap.className='photo-thumb';const img=document.createElement('img');img.src=src;const del=document.createElement('button');del.type='button';del.className='remove-photo';del.textContent='×';del.title='Remover foto';del.onclick=()=>{photos.splice(i,1);renderPhotoPreview();autoSave()};wrap.append(img,del,photoDownloadButton(img,envIndex+1,i+1));$('#photoPreview').append(wrap)});addBatchButton($('#photoPreview'),envIndex+1)}
+function renderPhotoPreview(){$('#photoPreview').innerHTML='';photos.forEach((src,i)=>{const wrap=document.createElement('div');wrap.className='photo-thumb';const img=document.createElement('img');img.alt='Foto '+(i+1);const del=document.createElement('button');del.type='button';del.className='remove-photo';del.textContent='×';del.title='Remover foto';del.onclick=()=>{photos.splice(i,1);renderPhotoPreview();autoSave()};wrap.append(img,del,photoDownloadButton(img,envIndex+1,i+1));$('#photoPreview').append(wrap);displayPhoto(img,src)});addBatchButton($('#photoPreview'),envIndex+1)}
 function addPhotoPreview(){renderPhotoPreview()}
 let cameraStream=null,cameraFacing='environment';
 async function openCamera(){if(!navigator.mediaDevices?.getUserMedia){$('#cameraModal').classList.remove('hidden');$('#cameraMessage').textContent='Use a câmera do dispositivo ou escolha uma foto.';$('#captureFile').click();return}$('#cameraModal').classList.remove('hidden');$('#cameraMessage').textContent='Aguardando a câmera…';const request=++cameraRequest;try{const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:cameraFacing},audio:false});if(request!==cameraRequest){stream.getTracks().forEach(track=>track.stop());return}cameraStream=stream;$('#cameraVideo').srcObject=cameraStream;$('#cameraMessage').textContent='Posicione a câmera e toque em Capturar.';$('#cameraModal').classList.remove('hidden')}catch(err){if(request!==cameraRequest)return;$('#cameraModal').classList.remove('hidden');$('#cameraMessage').textContent='Não foi possível acessar a câmera. Verifique a permissão do navegador e tente novamente.';toast('Permita o acesso à câmera no navegador')}}
@@ -739,15 +840,38 @@ function riskReport(risks){
  });
  return `<h3 class="section-title">${esc($('#riskSectionTitle').textContent)}</h3>${groups.join('')}`;
 }
-function printReport(id){let x=visibleInspections().find(i=>i.id===id);if(!x)return;const company=inspectionCompany(x)||{};const envs=(x.environments?.length?x.environments:[{}]).map((item,i)=>{
+function printReport(id){let x=visibleInspections().find(i=>i.id===id);if(!x)return;const media=[];const company=inspectionCompany(x)||{};const envs=(x.environments?.length?x.environments:[{}]).map((item,i)=>{
  const e=!x.envVersion && i===0?{...x,...item}:item;
+ if(!x.envVersion && i===0 && x.photos?.length)e.photos=[...new Set([...(item.photos||[]),...x.photos])];
  const rows=[['Construção',e.construction],['Piso',e.floor],['Iluminação',e.light],['Ventilação',e.vent],['Ruído (dB)',e.noise],['Lux',e.lux],['Máquinas',e.machines],['Descrição do GHE',e.description],['Descrição das atividades do GHE',e.environmentActivities ?? e.activities],['Quantidade',e.count],['Observações',e.notes],['Observações dos riscos',e.riskNotes],['Plano de ação',e.actionPlan],['EPI sugerido',e.suggestedPpe]];
- return `<section><h2>${esc(gheLabel(i,e.name))}</h2><table>${rows.map(([k,v])=>`<tr><th>${k}</th><td>${esc(v||'—')}</td></tr>`).join('')}</table>${workerReport(e)}${checklistSections.map(section=>inspectionReport(e,section)).join('')}${riskReport(e.risks)}<h3>Questionário</h3><table>${visitQuestions.map(([j,q],index)=>`<tr><td>${index+1}. ${esc(q)}</td><td>${esc(e.questionnaire?.[j]||'—')}</td></tr>`).join('')}</table><div class="photos" data-environment="${i+1}">${(e.photos||[]).map(src=>`<figure><img src="${esc(src)}"></figure>`).join('')}</div></section>`;
- }).join('');const reportHtml=`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Relatório de visita - Conformare Check</title><style>@page{size:A4;margin:14mm}body{font:11px Arial,sans-serif;color:#222}h1{text-align:center;font-size:18px;margin:0 0 4px;color:#174536}h2,.section-title{color:#174536;font-weight:700;border-bottom:1px solid #9fb6ad;padding-bottom:4px}h2{font-size:17px;margin:22px 0 8px}h3{font-size:13px;margin:12px 0 5px}.section-title{font-size:15px;margin:18px 0 7px}p{margin:4px 0}table{width:100%;border-collapse:collapse;margin:5px 0 10px}td,th{border:1px solid #abb4b0;padding:5px;text-align:left;vertical-align:top}th{font-weight:700}.ppe-option{display:inline-block;max-width:100%;overflow-wrap:anywhere;margin-right:.5em}.ppe-answer{width:3em;text-align:center}.report-risk-group{line-height:1.35;overflow-wrap:anywhere}.report-risk-group + .report-risk-group{margin-top:1.35em}.report-risk-group strong{display:block;break-after:avoid}.risk-note,.ppe-notes{white-space:pre-wrap;overflow-wrap:anywhere}tr{break-inside:avoid}.answer{width:65px;text-align:center;font-weight:bold}.meta{display:grid;grid-template-columns:1fr 1fr;gap:4px;border:1px solid #777;padding:8px}.field{border-bottom:1px solid #bbb;padding:4px}.field b{display:inline-block;min-width:125px}.signature{margin-top:35px;text-align:right}.signline{display:inline-block;border-top:1px solid #333;padding:5px 30px}.pagebreak{page-break-before:always}.small{font-size:10px}body{background:#fff}.photos figure{max-width:900px;margin:12px auto;break-inside:avoid;page-break-inside:avoid}.photos img{display:block;width:100%;max-width:100%;height:auto;object-fit:contain}@media print{.photos figure{margin:3mm auto}.photos img{max-height:235mm}}button{padding:8px 14px;background:#174536;color:#fff;border:0;border-radius:4px;margin:8px 0}@media print{button{display:none}h2,h3{break-after:avoid-page;page-break-after:avoid}}</style></head><body><img src="assets/logo-conformare-check.jpg" alt="Conformare Check" style="display:block;width:85px;max-width:40%;margin:0 auto 5px"><h1>Conformare Check — RELATÓRIO DE VISITA TÉCNICA</h1><p style="text-align:center">Inspecione. Identifique. Resolva. Evolua.</p><div class="meta"><div class="field"><b>DATA DA VISITA:</b> ${esc(displayDate(x.date)||'—')}</div><div class="field"><b>RESPONSÁVEL TÉCNICO:</b> ${esc(fullName(x.tech)||'—')}</div><div class="field"><b>EMPRESA:</b> ${esc(x.company||'—')}</div><div class="field"><b>CNPJ:</b> ${esc(company.cnpj||'—')}</div><div class="field"><b>CONTATO:</b> ${esc(x.companyContact||'—')}</div><div class="field" style="grid-column:span 2"><b>OBJETIVO / OBSERVAÇÕES:</b> ${esc(x.objective||'—')}</div></div>${envs}<h2>CONCLUSÃO</h2><p>${esc(x.conclusion||'—')}</p><div class="signature"><p>${esc(x.companySigner||'Responsável pela empresa')}</p>${x.signature?`<img width="250" src="${esc(x.signature)}"><br>`:''}<div class="signline">Assinatura do responsável</div></div></body></html>`;
+ return `<section><h2>${esc(gheLabel(i,e.name))}</h2><table>${rows.map(([k,v])=>`<tr><th>${k}</th><td>${esc(v||'—')}</td></tr>`).join('')}</table>${workerReport(e)}${checklistSections.map(section=>inspectionReport(e,section)).join('')}${riskReport(e.risks)}<h3>Questionário</h3><table>${visitQuestions.map(([j,q],index)=>`<tr><td>${index+1}. ${esc(q)}</td><td>${esc(e.questionnaire?.[j]||'—')}</td></tr>`).join('')}</table><div class="photos" data-environment="${i+1}">${(e.photos||[]).map((src,n)=>`<figure><img alt="Foto ${n+1}" data-media="${media.push(src)-1}"></figure>`).join('')}</div></section>`;
+ }).join('');const reportHtml=`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Relatório de visita - Conformare Check</title><style>@page{size:A4;margin:14mm}body{font:11px Arial,sans-serif;color:#222}h1{text-align:center;font-size:18px;margin:0 0 4px;color:#174536}h2,.section-title{color:#174536;font-weight:700;border-bottom:1px solid #9fb6ad;padding-bottom:4px}h2{font-size:17px;margin:22px 0 8px}h3{font-size:13px;margin:12px 0 5px}.section-title{font-size:15px;margin:18px 0 7px}p{margin:4px 0}table{width:100%;border-collapse:collapse;margin:5px 0 10px}td,th{border:1px solid #abb4b0;padding:5px;text-align:left;vertical-align:top}th{font-weight:700}.ppe-option{display:inline-block;max-width:100%;overflow-wrap:anywhere;margin-right:.5em}.ppe-answer{width:3em;text-align:center}.report-risk-group{line-height:1.35;overflow-wrap:anywhere}.report-risk-group + .report-risk-group{margin-top:1.35em}.report-risk-group strong{display:block;break-after:avoid}.risk-note,.ppe-notes{white-space:pre-wrap;overflow-wrap:anywhere}tr{break-inside:avoid}.answer{width:65px;text-align:center;font-weight:bold}.meta{display:grid;grid-template-columns:1fr 1fr;gap:4px;border:1px solid #777;padding:8px}.field{border-bottom:1px solid #bbb;padding:4px}.field b{display:inline-block;min-width:125px}.signature{margin-top:35px;text-align:right}.signline{display:inline-block;border-top:1px solid #333;padding:5px 30px}.pagebreak{page-break-before:always}.small{font-size:10px}body{background:#fff}.photos figure{max-width:520px;margin:10px auto;break-inside:avoid;page-break-inside:avoid}.photos img{display:block;width:100%;max-width:100%;height:auto;max-height:400px;object-fit:contain}@media print{.photos figure{margin:3mm auto}.photos img{max-height:145mm}}button{padding:8px 14px;background:#174536;color:#fff;border:0;border-radius:4px;margin:8px 0}@media print{button{display:none}h2,h3{break-after:avoid-page;page-break-after:avoid}}</style></head><body><img src="assets/logo-conformare-check.jpg" alt="Conformare Check" style="display:block;width:85px;max-width:40%;margin:0 auto 5px"><h1>Conformare Check — RELATÓRIO DE VISITA TÉCNICA</h1><p style="text-align:center">Inspecione. Identifique. Resolva. Evolua.</p><div class="meta"><div class="field"><b>DATA DA VISITA:</b> ${esc(displayDate(x.date)||'—')}</div><div class="field"><b>RESPONSÁVEL TÉCNICO:</b> ${esc(fullName(x.tech)||'—')}</div><div class="field"><b>EMPRESA:</b> ${esc(x.company||'—')}</div><div class="field"><b>CNPJ:</b> ${esc(company.cnpj||'—')}</div><div class="field"><b>CONTATO:</b> ${esc(x.companyContact||'—')}</div><div class="field" style="grid-column:span 2"><b>OBJETIVO / OBSERVAÇÕES:</b> ${esc(x.objective||'—')}</div></div>${envs}<h2>CONCLUSÃO</h2><p>${esc(x.conclusion||'—')}</p><div class="signature"><p>${esc(x.companySigner||'Responsável pela empresa')}</p>${x.signature?`<img width="250" alt="Assinatura" data-media="${media.push(x.signature)-1}"><br>`:''}<div class="signline">Assinatura do responsável</div></div></body></html>`;
  const dialog=$('#reportPreview'), frame=document.createElement('iframe');
  frame.title='Relatório da inspeção';
  $('#reportPrint').disabled=true;
- frame.onload=()=>{
+ frame.onload=async()=>{
+  if(!frame.isConnected)return;
+  const doc=frame.contentDocument;
+  const images=Array.from(doc.querySelectorAll('[data-media]'));
+  const deadline=setTimeout(()=>{
+   if(!frame.isConnected)return;
+   for(const img of images){
+    if(img.naturalWidth || img.style.display==='none')continue;
+    const label=doc.createElement('span');
+    label.textContent=img.alt+' indisponível neste dispositivo';
+    img.replaceWith(label);
+   }
+   $('#reportPrint').disabled=false;
+  },20000);
+  let next=0;
+  async function loadNext(){
+   while(next<images.length && frame.isConnected){
+    const img=images[next++];
+    if(img.isConnected)await displayPhoto(img,media[Number(img.dataset.media)]);
+   }
+  }
+  await Promise.all(Array.from({length:Math.min(4,images.length)},loadNext));
+  clearTimeout(deadline);
   if(!frame.isConnected)return;
   frame.contentDocument.querySelectorAll('.photos').forEach(group=>{
    group.querySelectorAll('img').forEach((img,i)=>img.after(photoDownloadButton(img,group.dataset.environment,i+1)));
@@ -792,8 +916,29 @@ document.addEventListener('visibilitychange',()=>{
 });
 window.addEventListener('pagehide',flushDraft);
 if('serviceWorker' in navigator){
+  let controller=navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{
+    const previous=controller;
+    controller=navigator.serviceWorker.controller;
+    if(!previous || !controller || previous===controller)return;
+    if(storageReady && !current && !document.querySelector('dialog[open]') &&
+       !$('#app').classList.contains('hidden') &&
+       ['dashboard','inspections'].some(id=>!$('#'+id).classList.contains('hidden'))){
+      location.reload();
+      return;
+    }
+    toast('Atualização disponível. Recarregue a página após concluir seu trabalho.');
+  });
   navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'})
-    .then(()=>navigator.serviceWorker.ready)
+    .then(registration=>{
+      const checkUpdate=()=>{
+        if(navigator.onLine && !document.hidden)registration.update().catch(()=>console.warn('Verificação de atualização indisponível.'));
+      };
+      document.addEventListener('visibilitychange',checkUpdate);
+      window.addEventListener('online',checkUpdate);
+      if(registration.active)checkUpdate();
+      return navigator.serviceWorker.ready;
+    })
     .then(()=>{document.querySelector('#offlineReady').textContent='Aplicativo disponível offline neste navegador.'})
     .catch(()=>{document.querySelector('#offlineReady').textContent='Não foi possível preparar o acesso offline. Reabra o site com internet.'});
 }

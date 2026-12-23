@@ -77,3 +77,57 @@ input, select, textarea, .environment-tools > * { min-width: 0; }
 .training-options:empty{display:none}
 
 .company-picker{position:relative}.company-picker input{margin-top:7px}#companyOptions{position:absolute;z-index:5;width:100%;max-height:14rem;overflow:auto;background:white;border:1px solid var(--line);border-radius:8px;box-shadow:0 4px 12px #0002}#companyOptions>div{padding:.65rem;overflow-wrap:anywhere}#companyOptions [role=option]{cursor:pointer}#companyOptions [role=option]:hover,#companyOptions [aria-selected=true]{background:var(--mint)}
+
+:root { --green:#0F3B2E; --mint:#E8F3EE; --line:#E5E7EB; }
+.shell main { align-self:start; margin-block:0; min-width:0; }
+.brand b { font-size:19px; }
+.brand small { font-size:11px; letter-spacing:.02em; }
+.status { display:inline-flex; align-items:center; gap:7px; flex:none; padding:6px 10px; border:1px solid #ffffff35; border-radius:20px; }
+.connection-dot { display:inline-block; width:8px; height:8px; flex:none; border-radius:50%; background:#fbbf24; }
+.status.synced .connection-dot { background:#22C55E; }
+.side-note { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.side-note small { display:block; font-size:12px; font-weight:400; }
+#fieldMode { appearance:none; flex:none; width:40px; height:24px; border-radius:20px; padding:2px; margin:0; background:#939f99; cursor:pointer; }
+#fieldMode::before { content:""; display:block; width:18px; height:18px; border-radius:50%; background:white; }
+#fieldMode:checked { background:var(--green); }
+#fieldMode:checked::before { transform:translateX(15px); }
+#fieldMode:focus-visible { outline:3px solid #448b6e; outline-offset:3px; }
+#dashboard .eyebrow { margin-bottom:8px; }
+#dashboard .stats article, #dashboard .panel { border-radius:12px; box-shadow:0 3px 12px #123b2e08; }
+.stats article { position:relative; }
+.stats article .metric-icon { float:right; display:grid; place-items:center; width:30px; height:30px; color:#35634e; background:#e8f3ee; border-radius:9px; }
+.stats article:nth-child(2) .metric-icon { color:#986311; background:#fff3ce; }
+.stats article:nth-child(3) .metric-icon { color:#15803d; background:#dcfce7; }
+.week-count,.inspection-status { display:inline-block; margin-top:8px; padding:3px 8px; border-radius:20px; font-size:12px; font-weight:600; }
+.week-count,.inspection-status.finished { background:#DCFCE7; color:#15803D; }
+.inspection-status { background:#fff3ce; color:#80570c; }
+#recentList { margin-top:14px; }
+#recentList .list-item { border:0; border-top:1px solid var(--line); border-radius:0; padding:16px 0; }
+.list-item > div:first-child { min-width:0; overflow-wrap:anywhere; text-align:start; }
+.item-actions { display:flex; flex-wrap:wrap; gap:6px; }
+.item-actions [data-edit-id] { border:1px solid #cdd4d0; background:white; }
+@media(min-width:801px) {
+  .sidebar { position:sticky; top:0; height:calc(100dvh - 68px); overflow-y:auto; }
+}
+@media(max-width:800px) {
+  .sidebar .profile,.sidebar .side-note { display:flex; grid-column:1/-1; margin:0; padding:8px 12px; }
+  .sidebar .side-note { border-radius:6px; }
+}
+@media(max-width:600px) {
+  #dashboard .page-heading { flex-wrap:wrap; }
+  .top-actions { width:100%; justify-content:space-between; }
+  #dashboard .stats { grid-template-columns:1fr; }
+  #dashboard .stats article { display:flex; align-items:center; gap:10px; flex-wrap:wrap; padding:12px; }
+  #dashboard .stats strong { margin:0 0 0 auto; }
+  .week-count { margin:0; }
+  .list-item > div:first-child { width:100%; }
+}
+@font-face { font-family:Inter; src:url('assets/InterVariable.woff2') format('woff2'); font-weight:100 900; font-display:swap; }
+
+.activity-meta { display:flex; flex-wrap:wrap; align-items:center; gap:4px 8px; margin-top:6px; }
+.activity-meta small,.activity-meta .inspection-status { margin:0; }
+
+#dashboard .page-heading { align-items:flex-end; }
+.editor-status { display:flex; align-items:center; gap:12px; margin-bottom:16px; color:var(--green); font-weight:600; }
+
+.photo-thumb img{object-fit:contain;background:white}
