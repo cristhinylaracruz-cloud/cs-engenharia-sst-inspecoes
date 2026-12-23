@@ -22,7 +22,7 @@ function maintainRealtime(){
   let message;try{message=JSON.parse(data)}catch{return}
   if(message.event==='phx_reply' && message.ref===heartbeatRef)awaitingHeartbeat=false;
   if(message.ref===joinRef && message.event==='phx_reply'){
-   if(message.payload.status!=='ok'){socket.close();return}
+   if(message.payload.status!=='ok'){console.warn('Supabase Realtime: inscrição no canal recusada.');socket.close();return}
    joined=true;retryDelay=1000;synchronize();
   }
   if(message.event==='phx_error' || message.event==='phx_close')socket.close();
@@ -30,12 +30,16 @@ function maintainRealtime(){
    eventTimer=setTimeout(()=>{eventTimer=null;if(realtimeEnabled())synchronize()},180);
   }
  };
- socket.onclose=()=>{
+ socket.onclose=event=>{
+  if(realtimeEnabled())console.warn('Supabase Realtime: canal fechado (WebSocket '+event.code+').');
   clearInterval(heartbeat);channel=null;joined=false;
   retryAt=Date.now()+retryDelay;retryDelay=Math.min(30000,retryDelay*2);
   setTimeout(maintainRealtime,retryAt-Date.now()+10);
  };
 }
 function notifyDevices(){
- if(joined && channel?.readyState===WebSocket.OPEN)channel.send(JSON.stringify({topic:realtimeTopic,event:'broadcast',payload:{type:'broadcast',event:'changed',payload:{}},ref:String(++sequence)}));
+ if(!joined || channel?.readyState!==WebSocket.OPEN)return;
+ try{
+  channel.send(JSON.stringify({topic:realtimeTopic,event:'broadcast',payload:{type:'broadcast',event:'changed',payload:{}},ref:String(++sequence)}));
+ }catch{console.warn('Supabase Realtime: aviso não enviado após gravação confirmada.')}
 }

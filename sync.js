@@ -46,7 +46,7 @@ function statusText(message) {
   badge.classList.toggle('synced', !fieldSwitch.checked && message.startsWith('Sincronizado ·'));
 }
 statusText('Aguardando sincronização');
-async function rpc(name, body) {
+async function rpc(name, body, retryRead=true) {
   if (fieldSwitch.checked) throw new TypeError('Modo Campo ativo.');
   const controller=new AbortController();
   const timer=setTimeout(()=>controller.abort(),['read','save'].includes(name)?120000:20000);
@@ -54,10 +54,33 @@ async function rpc(name, body) {
     const response = await fetch(cloud.url + '/rest/v1/rpc/cs_' + name, {
       method:'POST', cache:'no-store', headers:{apikey:cloud.publishableKey,'Content-Type':'application/json'},
       body:JSON.stringify(body), signal:controller.signal
+    }).catch(error=>{
+      if(controller.signal.aborted)throw error;
+      throw new TypeError('Sem resposta HTTP (cs_'+name+'). Verifique a rede ou as permissões de origem.');
     });
-    if (response.status >= 500) throw new TypeError('Servidor indisponível.');
-    if (!response.ok) throw new Error(response.status === 401 || response.status === 403 ? 'Acesso recusado. Entre novamente.' : 'Confira a configuração do Supabase.');
+    if (!response.ok) {
+      const problem=await response.json().catch(()=>({}));
+      const code=typeof problem?.code==='string' && /^[A-Z0-9_]{2,32}$/i.test(problem.code)?problem.code:'';
+      const detail='cs_'+name+' · HTTP '+response.status+(code?' · '+code:'');
+      if(name==='read' && retryRead && [502,503,504].includes(response.status) &&
+         !fieldSwitch.checked && navigator.onLine && state.tech?.token===body.ticket){
+        await new Promise(resolve=>setTimeout(resolve,1000));
+        if(!fieldSwitch.checked && navigator.onLine && state.tech?.token===body.ticket)return rpc(name,body,false);
+      }
+      let reason='Falha na solicitação';
+      if(code==='57014')reason='Tempo limite no banco';
+      else if(code==='PGRST003')reason='Tempo limite ao obter conexão com o banco';
+      else if(response.status===401 || response.status===403)reason='Acesso recusado. Confira a sessão';
+      else if(response.status===429)reason='Limite de solicitações';
+      else if([502,503,504].includes(response.status))reason='Falha temporária na API';
+      else if(response.status>=500)reason='Erro ao executar a operação no Supabase';
+      const Failure=response.status>=500?TypeError:Error;
+      throw new Failure(reason+' ('+detail+')');
+    }
     return await response.json();
+  } catch(error) {
+    if(controller.signal.aborted)throw new TypeError('Tempo limite no dispositivo (cs_'+name+')');
+    throw error;
   } finally { clearTimeout(timer); }
 }
 async function verifier(name, password) {
@@ -133,7 +156,7 @@ function mergeInspection(base,local,remote,key){
  return local;
 }
 function synchronize() {
-  maintainRealtime();
+  try{maintainRealtime()}catch{console.warn('Canal Realtime indisponível. Sincronização por HTTP ativa.')}
   if(activeSync){syncAgain=true;return activeSync}
   activeSync=runSync().finally(()=>{
     activeSync=null;
