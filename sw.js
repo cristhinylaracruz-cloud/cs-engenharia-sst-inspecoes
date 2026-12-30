@@ -1,6 +1,6 @@
 const scope = self.registration.scope;
 const prefix = 'cs-engenharia-shell-' + scope + ':';
-const version = 'v62';
+const version = 'v63';
 const cacheName = prefix + version;
 const files = ["assets/InterVariable.woff2", 'index.html', 'styles.css', 'config.js', 'sync.js', 'realtime.js', 'dictation.js', 'app.js', 'report-pdf.js', 'assets/pdf/pdfmake.min.js', 'assets/pdf/vfs_fonts.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png', 'assets/logo-conformare-check.jpg'];
 const assets = new Set(files.map(file => new URL(file, scope).href));

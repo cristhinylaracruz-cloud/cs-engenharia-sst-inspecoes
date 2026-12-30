@@ -39,7 +39,7 @@ begin
   where s.digest=sha256(convert_to(ticket,'UTF8')) and s.expires>now()
     and lower(t.username) in ('gabriel','marcia','jhon')
     and t.role in ('master','tech');
-  if not found then raise insufficient_privilege; end if;
+  if not found then raise insufficient_privilege using message = 'CS_SESSION_INVALID'; end if;
   return u;
 end $$;
 
@@ -65,7 +65,7 @@ begin
   if valid is not true then return 'false'::jsonb; end if;
   token := encode(extensions.gen_random_bytes(32),'hex');
   delete from cs_private.sessions where expires<=now();
-  insert into cs_private.sessions values(sha256(convert_to(token,'UTF8')),u.username,now()+interval '7 days');
+  insert into cs_private.sessions (digest, username, expires) values(sha256(convert_to(token,'UTF8')),u.username,now()+interval '7 days');
   return jsonb_build_object('token',token,'role',u.role);
 end $$;
 

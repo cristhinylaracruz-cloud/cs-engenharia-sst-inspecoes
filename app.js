@@ -165,7 +165,7 @@ let storageReady=false;
 async function start(){
  load();
  storageReady=true;
- state.pending ||= {};if(!state.migrated){state.tech=null;for(const table of ['companies','inspections'])for(const row of state[table]){row.id ||= createUUID();(state.pending[table] ||= {})[row.id]=createUUID()}state.migrated=true;persist()}synchronize();if(state.tech){$('#login').classList.add('hidden');$('#app').classList.remove('hidden');setTech()}else{$('#login').classList.remove('hidden')}}
+ state.pending ||= {};if(!state.migrated){if(!state.tech?.token)state.tech=null;for(const table of ['companies','inspections'])for(const row of state[table]){row.id ||= createUUID();(state.pending[table] ||= {})[row.id]=createUUID()}state.migrated=true;persist()}synchronize();if(state.tech){$('#login').classList.add('hidden');$('#app').classList.remove('hidden');setTech()}else{$('#login').classList.remove('hidden')}}
 function fullName(name){return accountNames.get(accountId(name)) || name}
 function displayDate(value){return (value||'').replace(/^(\d{4})-(\d{2})-(\d{2})$/, '$3/$2/$1')}
 function isoDate(value){

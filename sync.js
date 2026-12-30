@@ -69,7 +69,14 @@ async function rpc(name, body, retryRead=true) {
         if(!fieldSwitch.checked && navigator.onLine && state.tech?.token===body.ticket)return rpc(name,body,false);
       }
       let reason='Falha na solicitação';
-      if(code==='57014')reason='Tempo limite no banco';
+      if(code==='42501' && problem.message==='CS_SESSION_INVALID' &&
+         body.ticket && state.tech?.token===body.ticket){
+        state.tech.token=null;
+        persist();
+        reason='Sessão expirada ou inválida. Entre novamente';
+        toast(reason);
+      }
+      else if(code==='57014')reason='Tempo limite no banco';
       else if(code==='PGRST003')reason='Tempo limite ao obter conexão com o banco';
       else if(response.status===401 || response.status===403)reason='Acesso recusado. Confira a sessão';
       else if(response.status===429)reason='Limite de solicitações';
@@ -115,6 +122,7 @@ async function login(event) {
       if(!(matches && (!cloud.publishableKey || state.validated?.[key])) && !localSetup)
         throw new Error('Senha incorreta ou primeiro acesso requer conexão.');
     }
+    if(!token && state.tech?.name===name)token=state.tech.token;
     saveCredential(name,digest,role,Boolean(token || state.validated?.[key]));
     state.tech = {name,role,token};
     persist(); $('#techPin').value=''; $('#login').classList.add('hidden'); $('#app').classList.remove('hidden'); setTech(); synchronize();
