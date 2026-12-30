@@ -136,3 +136,4 @@ input, select, textarea, .environment-tools > * { min-width: 0; }
   .topbar #connection { flex:0 1 auto; min-width:0; max-width:100%; box-sizing:border-box; }
   #connectionText { min-width:0; white-space:normal; overflow-wrap:anywhere; }
 }
+.report-actions [hidden]{display:none}.report-actions a{display:inline-flex;align-items:center;text-decoration:none}.report-actions [role=status]{align-self:center}

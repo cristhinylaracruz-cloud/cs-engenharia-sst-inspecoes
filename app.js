@@ -213,6 +213,7 @@ document.addEventListener('click',async event=>{
   if(button.dataset.deleteId){deleteInspection(button.dataset.deleteId);return}
   const id=button.dataset.editId || button.dataset.reportId;
   if(!id)return;
+  if(button.dataset.reportId){printReport(id);return}
   if(!fieldSwitch.checked && navigator.onLine && state.tech?.token && cloud.publishableKey){
     const ticket=state.tech.token;
     try{
@@ -237,8 +238,7 @@ document.addEventListener('click',async event=>{
   if(!local)return;
   await prepareAlbums([local],true);
   if(request!==openRequest)return;
-  if(button.dataset.editId)editInspection(id);
-  else printReport(id);
+  editInspection(id);
 });
 function hasInspectionDetail(id){
   if(!state.inspections.find(row=>row.id===id)?.summaryOnly)return true;
@@ -928,7 +928,45 @@ function riskReport(risks){
  });
  return `<h3 class="section-title">${esc($('#riskSectionTitle').textContent)}</h3>${groups.join('')}`;
 }
-function printReport(id){if(!hasInspectionDetail(id))return;let x=visibleInspections().find(i=>i.id===id);if(!x)return;const media=[];const company=inspectionCompany(x)||{};const envs=(x.environments?.length?x.environments:[{}]).map((item,i)=>{
+let reportRequest=0, reportUrl='', reportFile=null;
+function resetReport(){
+ ++reportRequest;
+ $('#reportFrame').replaceChildren();
+ $('#reportPrint').disabled=true;
+ $('#reportShare').hidden=true;
+ $('#reportOpen').hidden=true;
+ $('#reportOpen').removeAttribute('href');
+ if(reportUrl)URL.revokeObjectURL(reportUrl);
+ reportUrl='';reportFile=null;
+}
+async function printReport(id){
+ resetReport();
+ const request=reportRequest, dialog=$('#reportPreview'), status=$('#reportStatus');
+ if(!dialog.open)dialog.showModal();
+ if(history.state?.reportId!==id)history.pushState({reportId:id},'');
+ status.textContent='Carregando os detalhes da inspeção…';
+ try{
+  let x=visibleInspections().find(row=>row.id===id);
+  if(!x)throw Error('Inspeção indisponível.');
+  const ticket=state.tech?.token;
+  if(!fieldSwitch.checked && navigator.onLine && ticket && cloud.publishableKey && !state.pending.inspections?.[id]){
+   let row;
+   try{row=await readDetail(id,ticket)}
+   catch(error){
+    if(error.code!=='PGRST202' || x.summaryOnly)throw Error('Falha ao carregar a inspeção. Verifique a conexão e tente novamente.');
+    row=x;
+   }
+   if(request!==reportRequest || ticket!==state.tech?.token)return;
+   x=state.pending.inspections?.[id]?visibleInspections().find(item=>item.id===id):row;
+  }
+  if(!x || x.summaryOnly)throw Error('Conecte-se para baixar os detalhes completos desta inspeção.');
+  await prepareAlbums([x],true);
+  if(request!==reportRequest)return;
+  status.textContent='Carregando fotos e assinatura…';
+  renderReport(x,request);
+ }catch(error){if(request===reportRequest)status.textContent=error.message}
+}
+function renderReport(x,request){const media=[];const company=inspectionCompany(x)||{};const envs=(x.environments?.length?x.environments:[{}]).map((item,i)=>{
  const e=!x.envVersion && i===0?{...x,...item}:item;
  if(!x.envVersion && i===0 && x.photos?.length)e.photos=[...new Set([...(item.photos||[]),...x.photos])];
  const rows=[['Construção',e.construction],['Piso',e.floor],['Iluminação',e.light],['Ventilação',e.vent],['Ruído (dB)',e.noise],['Lux',e.lux],['Máquinas',e.machines],['Descrição do GHE',e.description],['Descrição das atividades do GHE',e.environmentActivities ?? e.activities],['Quantidade',e.count],['Observações',e.notes],['Observações dos riscos',e.riskNotes],['Plano de ação',e.actionPlan],['EPI sugerido',e.suggestedPpe]];
@@ -941,41 +979,51 @@ function printReport(id){if(!hasInspectionDetail(id))return;let x=visibleInspect
   if(!frame.isConnected)return;
   const doc=frame.contentDocument;
   const images=Array.from(doc.querySelectorAll('[data-media]'));
+  const status=$('#reportStatus');
+  let timedOut=false;
   const deadline=setTimeout(()=>{
-   if(!frame.isConnected)return;
-   for(const img of images){
-    if(img.naturalWidth || img.style.display==='none')continue;
-    const label=doc.createElement('span');
-    label.textContent=img.alt+' indisponível neste dispositivo';
-    img.replaceWith(label);
-   }
-   $('#reportPrint').disabled=false;
-  },20000);
+   timedOut=true;
+   if(frame.isConnected)status.textContent='O carregamento demorou demais. Verifique a conexão e reabra o relatório.';
+  },90000);
+  try{
   let next=0;
   async function loadNext(){
-   while(next<images.length && frame.isConnected){
+   while(next<images.length && frame.isConnected && !timedOut){
     const img=images[next++];
     if(img.isConnected)await displayPhoto(img,media[Number(img.dataset.media)]);
    }
   }
   await Promise.all(Array.from({length:Math.min(4,images.length)},loadNext));
-  clearTimeout(deadline);
-  if(!frame.isConnected)return;
+  if(!frame.isConnected || timedOut)return;
+  if(images.some(img=>!img.naturalWidth || img.style.display==='none'))throw Error('Não foi possível carregar todas as fotos ou a assinatura. Verifique a conexão e reabra o relatório.');
+  await doc.images[0].decode();
+  if(!frame.isConnected || timedOut)return;
+  $('#reportPrint').disabled=false;
+  status.textContent='Preparando o PDF…';
+  const blob=await buildReportPdf(doc);
+  if(request!==reportRequest || timedOut)return;
+  reportUrl=URL.createObjectURL(blob);
+  $('#reportOpen').href=reportUrl;
+  $('#reportOpen').hidden=false;
+  status.textContent='PDF pronto.';
+  if(typeof File==='function' && navigator.share && navigator.canShare){
+   reportFile=new File([blob],'Inspecao-'+x.id+'.pdf',{type:'application/pdf'});
+   $('#reportShare').hidden=!navigator.canShare({files:[reportFile]});
+  }
   frame.contentDocument.querySelectorAll('.photos').forEach(group=>{
    group.querySelectorAll('img').forEach((img,i)=>img.after(photoDownloadButton(img,group.dataset.environment,i+1)));
    addBatchButton(group,group.dataset.environment);
   });
-  $('#reportPrint').disabled=false;
+  }catch(error){if(frame.isConnected && !timedOut)status.textContent=error.message?.startsWith('Não foi possível carregar')?error.message:'Falha ao preparar o PDF. Verifique a conexão e tente novamente.'}
+  finally{clearTimeout(deadline)}
  };
  frame.srcdoc=reportHtml;
  $('#reportFrame').replaceChildren(frame);
- if(!dialog.open)dialog.showModal();
- if(history.state?.reportId!==id)history.pushState({reportId:id},'');
 }
 function closeReport(){
  const dialog=$('#reportPreview');
  if(dialog.open)dialog.close();
- $('#reportFrame').replaceChildren();
+ resetReport();
 }
 function returnFromReport(){
  closeReport();
@@ -984,6 +1032,11 @@ function returnFromReport(){
 window.addEventListener('DOMContentLoaded',()=>{
  $('#reportBack').onclick=returnFromReport;
  $('#reportPreview').oncancel=event=>{event.preventDefault();returnFromReport()};
+ $('#reportShare').onclick=async()=>{
+  const request=reportRequest;
+  try{await navigator.share({files:[reportFile]})}
+  catch(error){if(request===reportRequest && error.name!=='AbortError')$('#reportStatus').textContent='Falha ao compartilhar. Use Abrir/Salvar PDF ou Imprimir.'}
+ };
  $('#reportPrint').onclick=()=>$('#reportFrame iframe')?.contentWindow.print();
  if(history.state?.reportId)printReport(history.state.reportId);
 });
